@@ -34,6 +34,10 @@ docker run --rm -i \
 version=$1
 upstream=$2
 owner=$3
+test -f /input/debian/control && test -f /input/vendor/satdepsolver-tcl/CMakeLists.txt || {
+    echo "The Docker daemon could not mount the complete prepared source tree." >&2
+    exit 1
+}
 cd /build
 cp -a /input "ttrek-$upstream"
 cd "ttrek-$upstream"

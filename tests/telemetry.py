@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory(prefix="ttrek-telemetry-") as directory:
     batch = False
     fail_demo = False
     outcomes = []
+    registrations = []
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -72,6 +73,8 @@ with tempfile.TemporaryDirectory(prefix="ttrek-telemetry-") as directory:
                         if item["field"] == "recipe" else [])
                 self.respond(result)
             else:
+                if path.startswith("/telemetry/register/"):
+                    registrations.append(payload)
                 if path == "/telemetry/collect/batch":
                     outcomes.append([(e["name"], e["outcome"]) for e in payload["events"]])
                 self.respond({})
@@ -132,8 +135,28 @@ with tempfile.TemporaryDirectory(prefix="ttrek-telemetry-") as directory:
                 assert "/telemetry/register/test-machine" in paths, requests
                 assert f"/telemetry/collect/demo/{available}" in paths, requests
                 assert all(headers.get("TTrek-Environment-Id") == "test-machine" for _, _, headers in requests)
+                assert len(registrations) == 1
+                info = registrations.pop()
+                assert info["ttrek_version"] == run("self-update", "-version", process_env=enabled).stdout.strip()
+                assert info["environment"] == {"CC": str(compiler), "CXX": str(compiler)}
+                for tool in ("cc", "cpp"):
+                    assert info["versions"][tool] == "fixture compiler 1.0"
+                if sys.platform.startswith("linux"):
+                    assert type(info["is_docker_env"]) is bool
+                    assert set(info["uname"]) == {"machine", "release", "version"}
                 assert compiler_log.read_text().splitlines() == ["collected", "collected"]
                 compiler_log.unlink()
+
+            # The preflight accepts a wrapper plus arguments. The version probe invokes
+            # that exact string as a program, yielding empty text when it cannot start.
+            failed = tools / "failed-compiler"
+            failed.write_text('#!/bin/sh\nprintf "failure from %s\\n" "$1" >&2\nexit 1\n')
+            failed.chmod(0o755)
+            run("install", "-y", "-force", "demo", process_env=dict(env, TTREK_TELEMETRY="1",
+                CC=str(compiler) + " cc", CXX=str(failed)))
+            info = registrations.pop()
+            assert info["versions"]["cc"] == ""
+            assert info["versions"]["cpp"] == "failure from --version\nchild process exited abnormally"
 
             requests.clear()
             run("install", "-y", "-force", "demo")

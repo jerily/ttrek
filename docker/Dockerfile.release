@@ -24,11 +24,12 @@ RUN JOBS="$JOBS" TTREK_MAKE_THREADS="$JOBS" TTREK_DEPS_ONLY=1 \
         TTREK_BUILD_DIR="/build/$TARGETARCH" TTREK_INSTALL_DIR="/install/$TARGETARCH" \
         bash ./build-ttrek.sh
 
-COPY CMakeLists.txt ./
+COPY CMakeLists.txt LICENSE ./
 COPY ttrek.json ./
 COPY cmake/ cmake/
 COPY docs/ docs/
 COPY src/ src/
+COPY tcl/ tcl/
 COPY vendor/ vendor/
 COPY tests/ tests/
 COPY bin/check-linux-release.py bin/check-linux-release.py

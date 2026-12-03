@@ -1,0 +1,275 @@
+diff --git a/src/library.c b/src/library.c
+index f6ed95a..d22a669 100644
+--- a/src/library.c
++++ b/src/library.c
+@@ -102,6 +102,14 @@ typedef struct treq_RequestOptions {
+     int simple;
+     int timeout;
+     int timeout_connect;
++    const char *output_channel;
++    const char *protocols;
++    const char *redirect_protocols;
++    int max_bytes;
++    int max_redirects;
++    int exclusive_ca;
++    int fail_http;
++    int guess_scheme;
+ } treq_RequestOptions;
+ 
+ #define treq_InitRequestOptions() { \
+@@ -137,6 +145,7 @@ typedef struct treq_RequestOptions {
+     .async = 0, \
+     .simple = 0, \
+     .timeout = -1, \
++    .max_bytes = -1, .max_redirects = -1, \
+     .timeout_connect = -1 \
+ }
+ 
+@@ -811,11 +820,7 @@ static int treq_ValidateOptions(Tcl_Interp *interp, treq_RequestMethodType metho
+         SetResult("-callback_data requires -async");
+         return TCL_ERROR;
+     }
+-    if (isOptionExists(opt->buffer_response) && !opt->buffer_response.value &&
+-            !isOptionExists(opt->callback_data)) {
+-        SetResult("-buffer_response false requires -callback_data");
+-        return TCL_ERROR;
+-    }
++    /* With no body callback, -buffer_response false consumes and discards the response. */
+ 
+     if (opt->async) {
+ 
+@@ -903,6 +908,7 @@ static int treq_RequestHandleCmd(ClientData clientData, Tcl_Interp *interp, int
+         { "state",       treq_RequestGetState,      2, 2, NULL         },
+         { "cancel",      NULL,                      2, 2, NULL         },
+         { "destroy",     NULL,                      2, 2, NULL         },
++        { "transfer_error", treq_RequestGetTransferError, 2, 2, NULL    },
+         { NULL }
+     };
+ 
+@@ -914,7 +920,7 @@ static int treq_RequestHandleCmd(ClientData clientData, Tcl_Interp *interp, int
+ #endif
+         cmdText, cmdContent, cmdError, cmdHeaders, cmdHeader, cmdEncoding,
+         cmdStatusCode, cmdState,
+-        cmdCancel, cmdDestroy
++        cmdCancel, cmdDestroy, cmdTransferError
+     };
+ 
+     int command;
+@@ -977,6 +983,7 @@ static int treq_RequestHandleCmd(ClientData clientData, Tcl_Interp *interp, int
+ #endif
+     case cmdText:
+     case cmdContent:
++    case cmdTransferError:
+     case cmdError:
+     case cmdHeaders:
+     case cmdStatusCode:
+@@ -1034,6 +1041,14 @@ static int treq_CreateNewRequest(Tcl_Interp *interp, treq_RequestMethodType meth
+         { TCL_ARGV_CONSTANT, "-simple",            INT2PTR(1),  &opt.simple,                NULL, NULL },
+         { TCL_ARGV_FUNC, "-callback",              object_arg,  &opt.callback,              NULL, NULL },
+         { TCL_ARGV_FUNC, "-callback_debug",        object_arg,  &opt.callback_debug,        NULL, NULL },
++        { TCL_ARGV_STRING, "-output_channel", NULL, &opt.output_channel, NULL, NULL },
++        { TCL_ARGV_STRING, "-protocols", NULL, &opt.protocols, NULL, NULL },
++        { TCL_ARGV_STRING, "-redirect_protocols", NULL, &opt.redirect_protocols, NULL, NULL },
++        { TCL_ARGV_INT, "-max_bytes", NULL, &opt.max_bytes, NULL, NULL },
++        { TCL_ARGV_INT, "-max_redirects", NULL, &opt.max_redirects, NULL, NULL },
++        { TCL_ARGV_CONSTANT, "-guess_scheme", INT2PTR(1), &opt.guess_scheme, NULL, NULL },
++        { TCL_ARGV_CONSTANT, "-fail_http", INT2PTR(1), &opt.fail_http, NULL, NULL },
++        { TCL_ARGV_CONSTANT, "-exclusive_ca", INT2PTR(1), &opt.exclusive_ca, NULL, NULL },
+         { TCL_ARGV_FUNC, "-callback_data", object_arg, &opt.callback_data, NULL, NULL },
+         { TCL_ARGV_FUNC, "-buffer_response", boolean_arg, &opt.buffer_response, NULL, NULL },
+         { TCL_ARGV_FUNC, "-path_as_is", boolean_arg, &opt.path_as_is, NULL, NULL },
+@@ -1074,6 +1089,31 @@ static int treq_CreateNewRequest(Tcl_Interp *interp, treq_RequestMethodType meth
+         goto error;
+     }
+ 
++    if (opt.max_bytes < -1 || opt.max_redirects < -1) {
++        SetResult("transfer limits must be nonnegative or -1");
++        goto error;
++    }
++    Tcl_Channel sink = NULL;
++    if (opt.output_channel) {
++        int mode;
++        sink = Tcl_GetChannel(interp, opt.output_channel, &mode);
++        if (!sink) goto error;
++        Tcl_DString blocking;
++        Tcl_DStringInit(&blocking);
++        int status = Tcl_GetChannelOption(interp, sink, "-blocking", &blocking);
++        int is_blocking = !strcmp(Tcl_DStringValue(&blocking), "1");
++        Tcl_DStringFree(&blocking);
++        if (status != TCL_OK) goto error;
++        if (!is_blocking) {
++            SetResult("-output_channel requires a blocking channel");
++            goto error;
++        }
++        if (!(mode & TCL_WRITABLE) || opt.async || opt.callback_data.value) {
++            SetResult("-output_channel requires a writable channel and a synchronous request");
++            goto error;
++        }
++    }
++
+     treq_RequestType *request;
+     if (session == NULL) {
+         request = treq_RequestInit();
+@@ -1216,7 +1256,20 @@ static int treq_CreateNewRequest(Tcl_Interp *interp, treq_RequestMethodType meth
+ 
+     request->interp = interp;
+ 
++    request->output_channel = sink;
++    request->max_bytes = opt.max_bytes;
++    request->max_redirects = opt.max_redirects;
++    request->exclusive_ca = opt.exclusive_ca;
++    request->fail_http = opt.fail_http;
++    request->guess_scheme = opt.guess_scheme;
++    request->protocols = opt.protocols;
++    request->redirect_protocols = opt.redirect_protocols;
++    if (sink) Tcl_RegisterChannel(NULL, sink);
+     treq_RequestRun(request);
++    if (sink) {
++        Tcl_UnregisterChannel(NULL, sink);
++        request->output_channel = NULL;
++    }
+ 
+     if (opt.simple) {
+ 
+diff --git a/src/treqPool.c b/src/treqPool.c
+index 8342edf..56d8c70 100644
+--- a/src/treqPool.c
++++ b/src/treqPool.c
+@@ -182,6 +182,7 @@ perform:
+         DBG2(printf("request %p completed with %s", (void *)request,
+             (msg->data.result == CURLE_OK ? "OK" : "ERROR")));
+ 
++        request->transfer_result = msg->data.result;
+         request->state = (msg->data.result == CURLE_OK ? TREQ_REQUEST_DONE : TREQ_REQUEST_ERROR);
+ 
+         treq_PoolRemoveRequest(request);
+diff --git a/src/treqRequest.c b/src/treqRequest.c
+index afa734a..9749568 100644
+--- a/src/treqRequest.c
++++ b/src/treqRequest.c
+@@ -137,6 +137,11 @@ void treq_RequestSetEncoding(treq_RequestType *req, Tcl_Encoding encoding) {
+     req->encoding = encoding;
+ }
+ 
++/* Generic libcurl text, safe for diagnostics about credential-bearing URLs. */
++Tcl_Obj *treq_RequestGetTransferError(treq_RequestType *req) {
++    return Tcl_NewStringObj(curl_easy_strerror(req->transfer_result), -1);
++}
++
+ Tcl_Obj *treq_RequestGetError(treq_RequestType *req) {
+ 
+     if (req->error != NULL) {
+@@ -446,6 +451,15 @@ static size_t treq_write_callback(const char *ptr, size_t size, size_t nmemb, vo
+     size *= nmemb;
+     if (size == 0) return 0;
+     if (req->data_failed) return CURL_WRITEFUNC_ERROR;
++    if (req->max_bytes >= 0) {
++        if (size > (size_t)req->max_bytes - req->received) return CURL_WRITEFUNC_ERROR;
++        req->received += size;
++    }
++    /* A synchronous file sink applies backpressure at the write, without an
++     * event queue or a second in-memory copy of the response. */
++    if (req->output_channel) {
++        return Tcl_Write(req->output_channel, ptr, (Tcl_Size)size) == (Tcl_Size)size ? size : CURL_WRITEFUNC_ERROR;
++    }
+ 
+     if (req->callback_data != NULL) {
+         /* Bound pending callback data even if a peer sends faster than Tcl can
+@@ -485,6 +499,7 @@ void treq_RequestRun(treq_RequestType *req) {
+ #define safe_curl_easy_setopt(opt,val) { \
+     CURLcode __curl_res = curl_easy_setopt(req->curl_easy, (opt), (val)); \
+     if (__curl_res != CURLE_OK) { \
++        req->transfer_result = __curl_res; \
+         treq_RequestSetError(req, Tcl_ObjPrintf("curl_easy_setopt(%s) failed: %s", #opt, curl_easy_strerror(__curl_res))); \
+         goto error; \
+     } else { \
+@@ -495,6 +510,7 @@ void treq_RequestRun(treq_RequestType *req) {
+ #define safe_curl_url_set(opt,val,flag) { \
+     CURLUcode __curl_res = curl_url_set(req->curl_url, (opt), (val), (flag)); \
+     if (__curl_res != CURLUE_OK) { \
++        req->transfer_result = __curl_res == CURLUE_UNSUPPORTED_SCHEME ? CURLE_UNSUPPORTED_PROTOCOL : CURLE_URL_MALFORMAT; \
+         treq_RequestSetError(req, Tcl_ObjPrintf("curl_url_set(%s) failed: %s", #opt, curl_url_strerror(__curl_res))); \
+         goto error; \
+     } else { \
+@@ -543,7 +559,8 @@ void treq_RequestRun(treq_RequestType *req) {
+ 
+     /* Preserve the parsed path without CURLOPT_PATH_AS_IS, which conflicts with SigV4. */
+     safe_curl_url_set(CURLUPART_URL, Tcl_GetString(req->url),
+-        CURLU_DEFAULT_SCHEME | (req->path_as_is ? CURLU_PATH_AS_IS : 0));
++        (req->guess_scheme ? CURLU_GUESS_SCHEME : CURLU_DEFAULT_SCHEME) |
++        (req->path_as_is ? CURLU_PATH_AS_IS : 0));
+     safe_curl_easy_setopt(CURLOPT_HTTP_CONTENT_DECODING, req->decode_content ? 1L : 0L);
+ 
+     if (req->querystring != NULL && Tcl_GetStringLengthFromObj(req->querystring) != 0) {
+@@ -688,6 +705,24 @@ void treq_RequestRun(treq_RequestType *req) {
+         safe_curl_easy_setopt(CURLOPT_HTTPHEADER, req->curl_headers);
+     }
+ 
++    if (req->fail_http) {
++        safe_curl_easy_setopt(CURLOPT_FAILONERROR, 1L);
++    }
++    if (req->protocols) {
++        safe_curl_easy_setopt(CURLOPT_PROTOCOLS_STR, req->protocols);
++    }
++    if (req->redirect_protocols) {
++        safe_curl_easy_setopt(CURLOPT_REDIR_PROTOCOLS_STR, req->redirect_protocols);
++    }
++    if (req->max_redirects >= 0) {
++        safe_curl_easy_setopt(CURLOPT_MAXREDIRS, (long)req->max_redirects);
++    }
++    if (req->exclusive_ca) {
++        safe_curl_easy_setopt(CURLOPT_CAPATH, (char *)NULL);
++    }
++    if (!req->decode_content) {
++        safe_curl_easy_setopt(CURLOPT_ACCEPT_ENCODING, (char *)NULL);
++    }
+     if (req->timeout_connect >= 0) {
+         DBG2(printf("set connect timeout: %d ms", req->timeout_connect));
+         safe_curl_easy_setopt(CURLOPT_CONNECTTIMEOUT_MS, req->timeout_connect);
+@@ -740,6 +775,7 @@ void treq_RequestRun(treq_RequestType *req) {
+ 
+         DBG2(printf("run cURL request..."));
+         CURLcode res = curl_easy_perform(req->curl_easy);
++        req->transfer_result = res;
+ 
+         if (res == CURLE_OK) {
+             req->state = TREQ_REQUEST_DONE;
+@@ -771,6 +807,9 @@ treq_RequestType *treq_RequestInit(void) {
+     treq_RequestType *req = ckalloc(sizeof(treq_RequestType));
+     memset(req, 0, sizeof(treq_RequestType));
+     req->buffer_response = 1;
++    req->max_bytes = -1;
++    req->max_redirects = -1;
++    req->transfer_result = CURLE_URL_MALFORMAT;
+ 
+     req->curl_easy = curl_easy_init();
+     if (req->curl_easy == NULL) {
+diff --git a/src/treqRequest.h b/src/treqRequest.h
+index b2a797e..fc993c2 100644
+--- a/src/treqRequest.h
++++ b/src/treqRequest.h
+@@ -84,6 +84,16 @@ struct treq_RequestType {
+     int buffer_response;
+     int path_as_is;
+     int decode_content;
++    Tcl_Channel output_channel;
++    int max_bytes;
++    size_t received;
++    int max_redirects;
++    int exclusive_ca;
++    int fail_http;
++    int guess_scheme;
++    const char *protocols;
++    const char *redirect_protocols;
++    CURLcode transfer_result;
+     int data_failed;
+     size_t queued_bytes;
+     treq_DataEvent *data_events;
+@@ -121,6 +131,7 @@ void treq_RequestFree(treq_RequestType *req);
+ void treq_RequestRun(treq_RequestType *req);
+ 
+ treq_RequestGetterProc treq_RequestGetError;
++treq_RequestGetterProc treq_RequestGetTransferError;
+ treq_RequestGetterProc treq_RequestGetContent;
+ treq_RequestGetterProc treq_RequestGetText;
+ treq_RequestGetterProc treq_RequestGetHeaders;

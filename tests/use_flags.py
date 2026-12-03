@@ -45,6 +45,10 @@ with tempfile.TemporaryDirectory(prefix="ttrek-use-flags-") as temporary:
     assert flags() == {"-static", "-debug", "+threads"}
     run("use-flags", "del", "+static")
     assert flags() == {"-debug", "+threads"}
+    # A conflicting flag requirement is reported in the language of the CLI.
+    conflict = run("pretend", "use:threads@0.0.0", ok=False).stderr
+    assert "USE flag +threads" in conflict and "USE flag -threads" in conflict, conflict
+    assert "satisfied" in conflict and "use:threads" not in conflict, conflict
     run("use-flags", "set")
     assert flags() == set()
 

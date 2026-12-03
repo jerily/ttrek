@@ -1,5 +1,6 @@
 """Download nested archives through native install and portable Bash/POSIX scripts."""
 import copy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -48,15 +49,17 @@ with tempfile.TemporaryDirectory(prefix="ttrek download ' ") as temporary:
         {"cmd": "cmake_config", "source": "$DOWNLOAD_DIR/cmake", "options": [
             {"name": "ARCHIVE_SOURCE", "value": "$SOURCE_DIR"}]},
         {"cmd": "cmake_install"}]
+    for step, source_file in zip((steps[0], steps[2], steps[4]), (archive, nested, bootstrap)):
+        step["sha256"] = hashlib.sha256(source_file.read_bytes()).hexdigest()
     directory = registry / "download-demo/1.0.0"
     directory.mkdir(parents=True)
     recipe = {"name": "download-demo", "version": "1.0.0", "dependencies": {}, "build": {"default": steps}}
     recipe_file = directory / "ttrek.json"
     recipe_file.write_text(json.dumps(recipe))
 
-    def run(*args, ok=True):
+    def run(*args, ok=True, answer=None):
         result = subprocess.run([binary, *args], cwd=project, env=env, text=True,
-                                capture_output=True, timeout=60)
+                                capture_output=True, input=answer, timeout=60)
         assert (result.returncode == 0) == ok, (args, result.stdout, result.stderr)
         return result
 
@@ -77,7 +80,51 @@ with tempfile.TemporaryDirectory(prefix="ttrek download ' ") as temporary:
     run("install", "-y", "download-demo@1.0.0")
     assert (project / "ttrek-venv/local/share/value.txt").read_text() == "nested archive"
 
+    # Upgrade a legacy manifest at the same version, then replace one of the
+    # three downloads. Declines and failed verification preserve installed state.
+    manifest = project / "ttrek-venv/ttrek-manifest.json"
+    lock = project / "ttrek-lock.json"
+    def publish():
+        recipe_file.write_text(json.dumps(recipe))
+        checksum = run("checksum", "-recipe", str(recipe_file)).stdout.strip()
+        recipe["recipeChecksum"] = checksum
+        recipe_file.write_text(json.dumps(recipe))
+        return checksum
+
+    original = publish()
+    expected = "".join(step["sha256"] + "\n" for step in steps if step["cmd"] == "download")
+    assert original == hashlib.sha256(expected.encode("ascii")).hexdigest()
+    assert "recipe checksum previously unrecorded" in run("pretend").stdout
+    run("update", "-y")
+    assert json.loads(manifest.read_text())["download-demo"]["recipeChecksum"] == original
+    assert "Nothing to install!" in run("pretend").stdout
+
+    parent = registry / "parent/1.0.0-rc1"
+    parent.mkdir(parents=True)
+    (parent / "ttrek.json").write_text(json.dumps({"dependencies": {"download-demo": "1.0.0"},
+                                                  "build": {"default": []}}))
+    run("install", "-y", "parent@1.0.0-rc1")
+    replacement = bootstrap.read_bytes() + b"\n# revised source\n"
+    steps[4]["sha256"] = hashlib.sha256(replacement).hexdigest()
+    current = publish()
+    assert current != original
+    preview = run("pretend", "-strategy", "latest").stdout
+    assert "download-demo@1.0.0 (from 1.0.0) (recipe checksum changed)" in preview
+    assert "parent@1.0.0-rc1 (from 1.0.0-rc1) (reverse dependency)" in preview
+    before = (manifest.read_bytes(), lock.read_bytes())
+    run("update", answer="n\n")
+    assert before == (manifest.read_bytes(), lock.read_bytes())
+    run("update", "-y", ok=False)
+    assert before == (manifest.read_bytes(), lock.read_bytes())
+    assert (project / "ttrek-venv/local/share/value.txt").read_text() == "nested archive"
+    bootstrap.write_bytes(replacement)
+    run("update", "-y")
+    assert json.loads(manifest.read_text())["download-demo"]["recipeChecksum"] == current
+    assert json.loads(lock.read_text())["packages"]["download-demo"]["recipeChecksum"] == current
+    assert "Nothing to install!" in run("update", "-y").stdout
+
     for step, field, values in [
+        (0, "sha256", [None, "", 42, "a" * 63, "g" * 64]),
         (0, "url", [None, ""]),
         (0, "filename", [None, "", "../escape", ".", "/tmp/escape", "nested/../escape", "C:\\escape"]),
         (1, "filename", [None, "../escape"]),
@@ -88,7 +135,7 @@ with tempfile.TemporaryDirectory(prefix="ttrek download ' ") as temporary:
             broken["build"]["default"][step][field] = value
             recipe_file.write_text(json.dumps(broken))
             result = run("gen-script", "download-demo@1.0.0", ok=False)
-            assert ("URL" if field == "url" else field) in result.stderr, result.stderr
+            assert ({"url": "URL", "sha256": "SHA-256"}.get(field, field)) in result.stderr, result.stderr
             assert not result.stdout
     recipe_file.write_text(json.dumps(recipe))
     # Source retrieval is skipped for a local project build, just like download/unpack.

@@ -1,3 +1,21 @@
 [submodule "vendor/satdepsolver-cpp"]
 	path = vendor/satdepsolver-cpp
 	url = https://github.com/jerily/satdepsolver-cpp.git
+[submodule "vendor/tjson"]
+	path = vendor/tjson
+	url = https://github.com/jerily/tjson.git
+[submodule "vendor/trequests"]
+	path = vendor/trequests
+	url = https://github.com/jerily/trequests.git
+[submodule "vendor/tgit2"]
+	path = vendor/tgit2
+	url = https://github.com/jerily/tgit2.git
+[submodule "vendor/tarchive"]
+	path = vendor/tarchive
+	url = https://github.com/jerily/tarchive.git
+[submodule "vendor/satdepsolver-tcl"]
+	path = vendor/satdepsolver-tcl
+	url = https://github.com/jerily/satdepsolver-tcl.git
+[submodule "vendor/thashlib"]
+	path = vendor/thashlib
+	url = https://github.com/jerily/thashlib.git

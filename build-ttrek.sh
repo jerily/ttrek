@@ -37,12 +37,11 @@ cmake_configure() {
     fi
 }
 
-# Keep dependencies pinned. No Rust toolchain is needed by satdepsolver.
+# Keep dependencies pinned.
 ZLIB_VERSION=1.3.2
 OPENSSL_VERSION=3.5.9
-CJSON_VERSION=1.7.19
 CURL_VERSION=8.23.0
-TCL_VERSION=9.1.0
+TCL_VERSION=9.0.4
 LIBGIT2_VERSION=1.9.7
 LIBARCHIVE_VERSION=3.8.11
 
@@ -96,8 +95,6 @@ if [[ ${TTREK_SKIP_DEPS:-0} != 1 ]]; then
      make -j "$JOBS"
      make install_sw)
 
-    fetch_source "cjson-$CJSON_VERSION" "https://github.com/DaveGamble/cJSON/archive/refs/tags/v$CJSON_VERSION.tar.gz"
-    cmake_dependency "cjson-$CJSON_VERSION" -DENABLE_CJSON_TEST=OFF
 
     fetch_source "curl-$CURL_VERSION" "https://curl.se/download/curl-$CURL_VERSION.tar.gz"
     (cd "$SOURCE_DIR/curl-$CURL_VERSION"
@@ -110,7 +107,7 @@ if [[ ${TTREK_SKIP_DEPS:-0} != 1 ]]; then
 
     fetch_source "tcl-$TCL_VERSION" "https://github.com/tcltk/tcl/archive/refs/tags/core-${TCL_VERSION//./-}.tar.gz"
     (cd "$SOURCE_DIR/tcl-$TCL_VERSION/unix"
-     ./configure --prefix="$INSTALL_DIR" --disable-shared --with-zlib="$INSTALL_DIR"
+     ./configure --prefix="$INSTALL_DIR" --disable-shared
      make -j "$JOBS"
      make install)
 
@@ -132,25 +129,23 @@ if [[ ${TTREK_DEPS_ONLY:-0} == 1 ]]; then
     exit 0
 fi
 
-# Git checkouts can initialize the pinned submodule. Release tarballs include it.
-SATDEPSOLVER_SOURCE_DIR=${SATDEPSOLVER_SOURCE_DIR:-"$SCRIPT_DIR/vendor/satdepsolver-cpp"}
-if [[ ! -f "$SATDEPSOLVER_SOURCE_DIR/CMakeLists.txt" &&
-      $SATDEPSOLVER_SOURCE_DIR == "$SCRIPT_DIR/vendor/satdepsolver-cpp" && -e "$SCRIPT_DIR/.git" ]]; then
-    git -C "$SCRIPT_DIR" submodule update --init -- vendor/satdepsolver-cpp
+# Complete source archives already include the public submodules. In a Git
+# checkout, populate just the uninitialized ones, preserving local checkouts.
+if [[ -e "$SCRIPT_DIR/.git" && -f "$SCRIPT_DIR/.gitmodules" ]]; then
+    # With -z, Git separates each key from its path with a newline.
+    while IFS= read -r -d '' entry; do
+        module=${entry#*$'\n'}
+        if [[ ! -e "$SCRIPT_DIR/$module/.git" && ! -f "$SCRIPT_DIR/$module/CMakeLists.txt" ]]; then
+            git -C "$SCRIPT_DIR" submodule update --init -- "$module" </dev/null
+        fi
+    done < <(git -C "$SCRIPT_DIR" config -z -f .gitmodules --get-regexp '^submodule\..*\.path$')
 fi
-SATDEPSOLVER_SOURCE_DIR=$(cd "$SATDEPSOLVER_SOURCE_DIR" && pwd)
-SOLVER_SOURCE_KEY=$(printf '%s' "$SATDEPSOLVER_SOURCE_DIR" | cksum | cut -d ' ' -f 1)
-SOLVER_BUILD_DIR="$BUILD_DIR/dependencies/satdepsolver-$SOLVER_SOURCE_KEY"
-cmake_configure -S "$SATDEPSOLVER_SOURCE_DIR" -B "$SOLVER_BUILD_DIR" \
-    -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DSATDEPSOLVER_BUILD_TESTS=ON
-"$CMAKE" --build "$SOLVER_BUILD_DIR" --parallel "$JOBS"
-"$CTEST" --test-dir "$SOLVER_BUILD_DIR" --output-on-failure
 
-# Clear old dependency paths (including Tcl 8.6 and lib64 OpenSSL) on reruns.
+# Clear cached dependency paths when a build prefix or checkout changes.
 cmake_configure -S "$SCRIPT_DIR" -B "$BUILD_DIR" -U '*_LIBRARY' -U OPENSSL_LIBRARIES \
     -DCMAKE_INSTALL_PREFIX="$INSTALL_DIR" -DCMAKE_PREFIX_PATH="$INSTALL_DIR" \
     -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DBUILD_TESTING=ON -DUSE_SYSTEM_LIBS=OFF \
     -DPython3_EXECUTABLE="$(command -v "$PYTHON")" \
-    -DSATDEPSOLVER_SOURCE_DIR="$SATDEPSOLVER_SOURCE_DIR"
+    -DTTREK_V1_EXECUTABLE="${TTREK_V1_EXECUTABLE:-}"
 "$CMAKE" --build "$BUILD_DIR" --parallel "$JOBS"
 "$CTEST" --test-dir "$BUILD_DIR" --output-on-failure

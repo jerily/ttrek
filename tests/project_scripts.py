@@ -94,6 +94,23 @@ with tempfile.TemporaryDirectory(prefix="ttrek file scripts ' ") as temporary:
         assert (project / f"{name}.marker").read_text() == name + "\ntwo words\n"
     assert hook.exists() and json.loads(spec_path.read_text())["scripts"] == spec["scripts"]
 
+    # Failed inline hooks must clean up their temporary scripts. A failed pre-hook
+    # stops installation before the post-hook; update runs neither hook.
+    marker = project / "hook-order"
+    spec["scripts"]["preInstall"] = 'echo pre >> "$PROJECT_HOME/hook-order"; exit 23'
+    spec["scripts"]["postInstall"] = 'echo post >> "$PROJECT_HOME/hook-order"; exit 24'
+    spec_path.write_text(json.dumps(spec))
+    assert "23" in run("install", "-y", ok=False).stderr
+    assert marker.read_text().splitlines() == ["pre"]
+    assert not list((project / "ttrek-venv/tmp").glob("script-*.sh"))
+    run("update", "-y")
+    assert marker.read_text().splitlines() == ["pre"]
+    del spec["scripts"]["preInstall"]
+    spec_path.write_text(json.dumps(spec))
+    assert "24" in run("install", "-y", ok=False).stderr
+    assert marker.read_text().splitlines() == ["pre", "post"]
+    assert not list((project / "ttrek-venv/tmp").glob("script-*.sh"))
+
     # The real release aliases still call the original bin scripts with the
     # same architecture/environment presets. Stub the scripts to avoid releases.
     aliases = {

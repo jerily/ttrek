@@ -24,9 +24,12 @@ collection, telemetry events and the environment ID request header. Unset or
 HTTP registry. `ttrek version` reports the effective status without collecting
 or sending telemetry. Existing machine ID files are left in place.
 
+Recipe download steps can pin the archive bytes with a SHA-256 digest.
+Install, clone and generated scripts verify the upstream or mirror response before
+publishing or extracting it. Only recipes from the public registry use its mirror.
+
 ## Pending
 
-Registry authentication, signed package manifests, resource limits, and downloaded
-archive checksum verification are not added in this migration. The existing range
+Registry authentication, signed package manifests, and resource limits remain pending. The existing range
 and prerelease semantics are preserved rather than replaced with npm semantics.
 Large-registry performance and non-Linux platform validation remain follow-up work.

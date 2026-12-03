@@ -54,6 +54,16 @@ with tempfile.TemporaryDirectory(prefix="ttrek-metapackages-") as temporary:
     prefix = project / "ttrek-venv/local"
     assert (prefix / "share/shared.txt").read_text() == "old"
 
+    # A failing rebuild of the current package must restore its files immediately.
+    bundle_recipe = registry / "bundle/1.0.0/ttrek.json"
+    original = bundle_recipe.read_text()
+    broken_bundle = json.loads(original)
+    broken_bundle["build"]["default"] = [{"cmd": "unknown-command"}]
+    bundle_recipe.write_text(json.dumps(broken_bundle))
+    run("install", "-y", "-force", "bundle", ok=False)
+    assert (prefix / "share/shared.txt").read_text() == "old"
+    bundle_recipe.write_text(original)
+
     # A failed split restores the old bundle's files; the next invocation also
     # exercises ttrek's normal dirty-install recovery.
     broken = recipe("broken", {})

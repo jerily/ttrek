@@ -1,25 +1,54 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: ttrek
+Upstream-Contact: Neofytos Dimitriou <neo@jerily.cy>
 Source: https://github.com/jerily/ttrek
+Comment: The embedded semver implementation includes work by Tomas Aparicio,
+ copyright 2015-2017, under the Expat license reproduced below.
 
 Files: *
-Copyright: 2024 Neofytos Dimitriou, Jerily LTD
+Copyright: 2024-2026 Neofytos Dimitriou and Jerily LTD
+License: BSD-3-Clause
+Comment: Material retained from ttrek 1.x also carries the Expat notice below.
+
+Files: src/activateShell.c src/common.c src/common.h src/*.sh src/*.zsh
+Copyright: 2024 Neofytos Dimitriou
 License: Expat
 
-Files: src/semver/*
+Files: vendor/satdepsolver-tcl/*
+Copyright: 2026 Neofytos Dimitriou and Jerily LTD
+License: BSD-3-Clause
+
+Files: vendor/satdepsolver-tcl/src/semver.tcl
 Copyright: 2015-2017 Tomas Aparicio
+ 2024 Neofytos Dimitriou
 License: Expat
 
-Files: src/base64/*
-Copyright: libb64 authors
-License: public-domain
- The libb64 project placed these files in the public domain.
+Files: vendor/tarchive/*
+Copyright: 2024 Neofytos Dimitriou
+ 2026 Jerily LTD
+License: Expat
+
+Files: vendor/tgit2/* vendor/thashlib/*
+Copyright: 2026 Neofytos Dimitriou
+License: Expat
+
+Files: vendor/tjson/*
+Copyright: 2023 Neofytos Dimitriou
+License: Expat
+
+Files: vendor/tjson/src/cJSON/*
+Copyright: 2009-2017 Dave Gamble and cJSON contributors
+License: Expat
+
+Files: vendor/trequests/*
+Copyright: 2024 Neofytos Dimitriou
+License: Expat
 
 Files: vendor/satdepsolver-cpp/*
 Copyright: 2024 Neofytos Dimitriou
 License: BSD-3-Clause
 
-Files: src/Range.h vendor/satdepsolver-cpp/src/Range.h
+Files: vendor/satdepsolver-cpp/src/Range.h
 Copyright: The pubgrub-rs contributors
 License: MPL-2.0
  On Debian systems the complete Mozilla Public License 2.0 can be found

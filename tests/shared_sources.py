@@ -278,7 +278,8 @@ with tempfile.TemporaryDirectory(prefix="ttrek shared ' ") as temporary:
     helper = root / 'helper.sh'
     # Stop before the whole-plan preflight: these helper tests deliberately hide
     # build tools while exercising only the extractor and locking primitives.
-    helper.write_text(generated[generated.index('shared_archive_hash()'):generated.index('\n_ttrek_missing=0\n', generated.index('shared_unpack()'))]
+    helper.write_text(generated[generated.index('shared_archive_hash()'):generated.index('fetch_archive()')]
+                      + generated[generated.index('shared_unpack()'):generated.index('\n_ttrek_missing=0\n', generated.index('shared_unpack()'))]
                       + '\nROOT_BUILD_DIR=$1\nshift\nshared_unpack "$@"\n')
     extractor = root / 'extractor.py'
     extractor.write_text('#!' + sys.executable + '\n'
@@ -296,14 +297,14 @@ with tempfile.TemporaryDirectory(prefix="ttrek shared ' ") as temporary:
                       WAIT=str(root / 'wait'), BINARY=str(BINARY))
     ready, wait = root / 'ready', root / 'wait'
     count = root / 'extractions'
-    # Exercise the macOS fallback tools on Linux too: hide flock and sha256sum.
+    # Exercise the macOS fallback tools on Linux too: hide flock.
     fallback_bin = root / 'fallback-bin'
     fallback_tools = {command: shutil.which(command) for command in
-                      ('perl', 'shasum', 'mkdir', 'cp', 'find', 'chmod', 'rm', 'touch', 'mv')}
+                      ('perl', 'sha256sum', 'mkdir', 'cp', 'find', 'chmod', 'rm', 'touch', 'mv')}
     missing = [command for command, path in fallback_tools.items() if path is None]
     fallback_modes = [False]
     if missing:
-        print('shared sources: skipping Perl/shasum fallback checks; missing: ' + ', '.join(missing))
+        print('shared sources: skipping Perl locking fallback checks; missing: ' + ', '.join(missing))
     else:
         fallback_bin.mkdir()
         for command, path in fallback_tools.items():

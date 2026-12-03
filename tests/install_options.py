@@ -172,6 +172,8 @@ with tempfile.TemporaryDirectory(prefix="ttrek-install-options-") as temporary:
         return subprocess.run(["git", "--git-dir", str(gitdir), *args], env=env,
                               text=True, capture_output=True, check=True).stdout.strip()
     assert gitdir.is_dir() and not (venv / ".git").exists()
+    assert git("rev-list", "--count", "HEAD") == "1"
+    assert git("show", "-s", "--format=%an <%ae>%n%s", "HEAD") == "Author Name <author@example.com>\nInitial commit"
     assert not any(path.startswith(".ttrek-git/") for path in git("ls-files").splitlines())
     assert subprocess.run(["git", "-C", str(venv), "rev-parse", "--show-toplevel"],
                           env=env, capture_output=True).returncode != 0
