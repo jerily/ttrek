@@ -15,6 +15,6 @@ Package: ttrek
 Architecture: amd64 arm64
 Depends: ${shlibs:Depends}, ${misc:Depends}, build-essential, cmake, curl,
  git, patch, perl, pkgconf, ca-certificates
-Description: project-local package manager for Tcl toolchains and extensions
+Description: Package manager for Tcl
  ttrek resolves dependencies and builds packages in a project environment.
  It supports declarative build recipes, lock files and reproducible installs.
