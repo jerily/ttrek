@@ -54,8 +54,10 @@ with tempfile.TemporaryDirectory(prefix="ttrek ordered registries ") as temporar
     }
     requests = []
     batch_sources = set()
+    recipe_checksums = {}
     batches = []
     response_limit = 64
+    duplicate_batch_member = False
     first_status = None
     first_body = None
     external_dependencies = {}
@@ -88,15 +90,22 @@ with tempfile.TemporaryDirectory(prefix="ttrek ordered registries ") as temporar
                     key = name + "@" + version
                     if item["field"] == "languages":
                         body[key] = ["C"]
+                    elif item["field"] == "recipeChecksum":
+                        body[key] = recipe_checksums.get(name)
                     elif name == "missing-recipe":
                         body[key] = False
                     else:
                         body[key] = {"version": version, "install_script": [], "languages": ["C"],
                                      "dependencies": versions[version], "scripts": {}}
+                        if name in recipe_checksums:
+                            body[key]["recipeChecksum"] = recipe_checksums[name]
             else:
                 self.send_error(404)
                 return
             data = json.dumps(body).encode()
+            if duplicate_batch_member and kind == "packages":
+                member = next(iter(body))
+                data = data[:-1] + b"," + json.dumps({member: body[member]}).encode()[1:]
             self.send_response(200)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
@@ -112,6 +121,8 @@ with tempfile.TemporaryDirectory(prefix="ttrek ordered registries ") as temporar
             body = None
             if source in batch_sources and parts[1:] == ["batch", "capabilities"]:
                 body = {"batch": 1}
+                if recipe_checksums:
+                    body["recipeChecksum"] = 1
             elif source in batch_sources and name == "search":
                 body = ([{"name": n, "description": "", "match": "description"}
                          for n in ("public-only", "shared")] if source == "second" else [])
@@ -128,6 +139,8 @@ with tempfile.TemporaryDirectory(prefix="ttrek ordered registries ") as temporar
                 else:
                     body = {"version": version, "dependencies": metadata[source][name][version],
                             "install_script": [], "scripts": {"source": "printf " + source}}
+                    if name in recipe_checksums:
+                        body["recipeChecksum"] = recipe_checksums[name]
                     if name in external_dependencies:
                         body["externalDependencies"] = external_dependencies[name]
             else:
@@ -320,6 +333,9 @@ with tempfile.TemporaryDirectory(prefix="ttrek ordered registries ") as temporar
                                if registry == "first" and kind == "packages"), batches
                 assert all("TTrek-Environment-Id" not in headers for _, _, headers in requests)
             batch_sources.update({"first", "second"})
+            duplicate_batch_member = True
+            assert "Invalid registry batch response" in run("pretend", *options, ok=False).stderr
+            duplicate_batch_member = False
             batches.clear()
             run("pretend", *options)
             assert all(item["field"] == "languages" for _, kind, p in batches if kind == "plan" for item in p["items"])
@@ -344,6 +360,30 @@ with tempfile.TemporaryDirectory(prefix="ttrek ordered registries ") as temporar
             run("gen-script", *options)
             assert [len(p["items"]) for _, kind, p in batches if kind == "plan"] == [64, 32, 32, 1]
             batch_sources.clear()
+
+            # Compare installed checksums only with the registry that owns the package.
+            checksum_project = root / "checksums"
+            checksum_project.mkdir()
+            batch_sources.update(("first", "second"))
+            recipe_checksums["shared"] = "a" * 64
+            run("init", "-y", *options, cwd=checksum_project)
+            run("install", "-y", "app@1.0.0", cwd=checksum_project)
+            assert "Nothing to install!" in run("update", "-y", cwd=checksum_project).stdout
+            recipe_checksums["shared"] = "b" * 64
+            batches.clear()
+            assert "recipe checksum changed" in run("pretend", "-strategy", "latest", cwd=checksum_project).stdout
+            for source, kind, payload in batches:
+                if kind == "plan":
+                    assert all(item["name"] in metadata[source] for item in payload["items"])
+                    assert all(item["field"] == "recipeChecksum" for item in payload["items"])
+            run("update", "-y", cwd=checksum_project)
+            assert "Nothing to install!" in run("update", "-y", cwd=checksum_project).stdout
+            batch_sources.clear()
+
+            # A GET-only registry can publish pins in its regular recipe.
+            recipe_checksums["shared"] = "c" * 64
+            assert "recipe checksum changed" in run("update", "-y", cwd=checksum_project).stdout
+            assert "Nothing to install!" in run("pretend", cwd=checksum_project).stdout
 
             # Bad configuration does not become an implicit public fallback.
             for invalid in ([], "bad", [{"url": 42}], [{"url": first, "directory": str(local)}],

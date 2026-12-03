@@ -104,7 +104,13 @@ local directories in the configured order.
   Each response key is `name@version`. Its value is the existing platform recipe,
   a language array for `"field":"languages"`, or `false` for a missing item.
   A missing required recipe fails preflight in the owning registry. Language
-  labels are optional. Preview requests only language labels.
+  labels are optional. A registry advertising `"recipeChecksum":1` in its batch
+  capabilities also accepts `"field":"recipeChecksum"`. Return the 64-digit
+  SHA-256 string, JSON null for an unpinned recipe, or false for a missing
+  version. Include the same optional field in the full recipe. These lookups
+  only query the registry owning the selected package. For HTTP registries
+  configured without the selector, the client reads the platform recipe to
+  check the selected version.
 - Each request accepts up to 64 items. The solver groups currently known names
   and requests additional dependencies as it discovers them. Only misses advance
   to the next source. Plan requests contain only that registry’s packages.

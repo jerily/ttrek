@@ -9,6 +9,7 @@ Generation does not install packages, change project files, or send telemetry.
 -add-pubreg appends the public default after explicit or saved sources
 (synced local copy, otherwise API) without changing the saved configuration.
 
+Scripts that verify or share downloaded archives require sha256sum on PATH.
 The script installs into build/install beside the script and needs no ttrek binary.
 USE flags come from the current installation's ttrek-venv/ttrek-manifest.json.
 A missing manifest or useFlags field means no configured flags.

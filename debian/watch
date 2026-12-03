@@ -1,0 +1,4 @@
+Version: 5
+Source: https://api.github.com/repos/jerily/ttrek/releases
+Search-Mode: plain
+Matching-Pattern: https://github\.com/jerily/ttrek/releases/download/v[\d.]+/ttrek-(\d+\.\d+\.\d+)\.tar\.gz

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bundle a ttrek revision with the solver revision recorded in its Git tree."""
+"""Bundle a ttrek revision and the public dependencies recorded in its Git tree."""
 import argparse
 import gzip
 import io
@@ -11,18 +11,18 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SOLVER = "vendor/satdepsolver-cpp"
+PUBLIC_SUBMODULES = ("vendor/satdepsolver-cpp", "vendor/satdepsolver-tcl", "vendor/tarchive", "vendor/tgit2", "vendor/thashlib", "vendor/tjson", "vendor/trequests")
 
 
 def git(*args, repo=ROOT):
     return subprocess.check_output(["git", "-C", str(repo), *args])
 
 
-def append_tree(output, repo, revision, prefix, skip=None):
+def append_tree(output, repo, revision, prefix, skip=()):
     data = git("archive", "--format=tar", "--prefix=" + prefix, revision, repo=repo)
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:
         for entry in archive:
-            if entry.name == skip:
+            if entry.name in skip:
                 continue
             output.addfile(entry, archive.extractfile(entry) if entry.isfile() else None)
 
@@ -35,9 +35,14 @@ def main():
     version = json.loads(git("show", revision + ":ttrek.json"))["version"]
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         parser.error("expected a stable version in ttrek.json")
-    link = git("ls-tree", revision, "--", SOLVER).split()
-    if link[:2] != [b"160000", b"commit"]:
-        parser.error(f"{revision} does not record a submodule at {SOLVER}")
+    modules = {}
+    for entry in git("ls-tree", "-r", revision, "--", *PUBLIC_SUBMODULES).decode().splitlines():
+        metadata, path = entry.split("\t", 1)
+        mode, kind, oid = metadata.split()
+        if mode == "160000" and kind == "commit" and path in PUBLIC_SUBMODULES:
+            modules[path] = oid
+    if "vendor/satdepsolver-cpp" not in modules:
+        parser.error(f"{revision} does not record the public solver submodule")
 
     prefix = f"ttrek-{version}/"
     dist = ROOT / "dist"
@@ -47,8 +52,9 @@ def main():
         staged = Path(tmp) / target.name
         with staged.open("wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
             with tarfile.open(mode="w|", fileobj=gz) as archive:
-                append_tree(archive, ROOT, revision, prefix, skip=prefix + SOLVER)
-                append_tree(archive, ROOT / SOLVER, link[2].decode(), prefix + SOLVER + "/")
+                append_tree(archive, ROOT, revision, prefix, skip={prefix + path for path in modules})
+                for path, oid in modules.items():
+                    append_tree(archive, ROOT / path, oid, prefix + path + "/")
         staged.replace(target)
     print(target)
 

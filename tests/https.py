@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory(prefix="ttrek https ") as temporary:
 
         def do_GET(self):
             if self.path.startswith("/releases/latest/"):
-                data = json.dumps({"version": "2.0.0", "target": self.path.rsplit("/", 1)[1],
+                data = json.dumps({"version": available_version, "target": self.path.rsplit("/", 1)[1],
                                    "url": "https://localhost/binary", "sha256": "0" * 64}).encode()
             elif self.path == "/registry/probe":
                 data = b'{"1.0.0": {}}'
@@ -73,6 +73,9 @@ with tempfile.TemporaryDirectory(prefix="ttrek https ") as temporary:
         assert (result.returncode == 0) == ok, (args, result.stdout, result.stderr)
         return result
 
+    current_version = run("self-update", "-version").stdout.strip()
+    next_major = int(current_version.split(".", 1)[0]) + 1
+    available_version = f"{next_major}.0.0"
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(cert, key)
@@ -90,7 +93,7 @@ with tempfile.TemporaryDirectory(prefix="ttrek https ") as temporary:
                 assert "probe@1.0.0" in run("pretend", "-registry", url + "/registry", variables=trust).stdout
                 if FIXTURE:
                     release_env = dict(trust, TTREK_TEST_RELEASE_ROOT=url)
-                    assert "2.0.0 is available" in run("self-update", "-check", variables=release_env, binary=FIXTURE).stdout
+                    assert f"{available_version} is available" in run("self-update", "-check", variables=release_env, binary=FIXTURE).stdout
                 run("download", url.replace("localhost", "127.0.0.1") + "/file", output,
                     variables=trust, ok=False)
                 assert not output.exists()

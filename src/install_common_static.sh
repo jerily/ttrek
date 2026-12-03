@@ -106,18 +106,6 @@ require_autoconf() {
 
 init_tty
 
-shared_archive_hash() (
-    if command -v sha256sum >/dev/null 2>&1; then
-        digest=$(sha256sum < "$1") || exit
-    elif command -v shasum >/dev/null 2>&1; then
-        digest=$(shasum -a 256 < "$1") || exit
-    else
-        echo 'Shared sources require sha256sum or shasum.' >&2
-        exit 1
-    fi
-    printf '%s\n' "${digest%% *}"
-)
-
 # Prints only the source path; extraction diagnostics go to the unpack log.
 # Both install and standalone scripts supply their existing unpack command.
 shared_unpack() (

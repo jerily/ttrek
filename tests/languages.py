@@ -45,8 +45,8 @@ with tempfile.TemporaryDirectory(prefix="ttrek-languages-") as temporary:
     assert run("ls", "native") == "native@1.0.0 [C, TCL]\n"
     assert lock_path.read_bytes() == before
     recipe("native", "1.1.0", ["C++", "TCL"])
-    assert "native@1.1.0 [C++, TCL]" in run("pretend", "-strategy", "latest", "native")
-    assert "native@1.1.0 [C++, TCL]" in run("update", "-y", "native")
+    assert "native@1.1.0 (from 1.0.0)" in run("pretend", "-strategy", "latest", "native")
+    assert "native@1.1.0 (from 1.0.0)" in run("update", "-y", "native")
     assert run("ls", "native") == "native@1.1.0 [C++, TCL]\n"
     # Metadata-only registry corrections must survive an update without a rebuild.
     recipe("native", "1.1.0", ["TCL"])

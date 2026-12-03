@@ -136,6 +136,21 @@ with tempfile.TemporaryDirectory(prefix="ttrek activate ' $(touch injected) ") a
         assert active["PATH"] == baseline["PATH"]
         assert restored["PATH"] == "/rc-tools:" + env["PATH"]
 
+        # Model a system zshrc that writes a completion cache in the startup ZDOTDIR.
+        wrapper = root / "zsh"
+        user_cache = config / ".zcompdump"
+        user_cache.write_text("user cache\n")
+        wrapper.write_text("#!/bin/sh\n"
+                           'export _comp_dumpfile="$ZDOTDIR/.zcompdump"\n'
+                           'export HISTFILE="$ZDOTDIR/.zsh_history"\n'
+                           f'ln -s {shlex.quote(str(user_cache))} "$_comp_dumpfile"\n'
+                           f'exec {shlex.quote(zsh)} "$@"\n')
+        wrapper.chmod(0o755)
+        cached = dict(custom, SHELL=str(wrapper))
+        result = run("activate", environment=cached, input='print -rl -- "$_comp_dumpfile" "$HISTFILE"\nexit\n')
+        assert result.stdout.splitlines() == [str(user_cache), str(config / ".zsh_history")], result
+        assert user_cache.read_text() == "user cache\n"
+
         (home / ".zshenv").write_text("export STARTUP_ORDER=redirect\nexport ZDOTDIR=" + shlex.quote(str(config)) + "\n")
         active = json.loads(run("activate", input=command + "\nexit\n").stdout)
         assert active["STARTUP_ORDER"] == "redirect-rc", active

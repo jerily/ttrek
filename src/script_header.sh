@@ -36,3 +36,18 @@ unpack() (
         tar -xzf "$archive" --strip-components=1 -C "$destination"
     fi
 )
+
+shared_archive_hash() (
+    digest=$(sha256sum < "$1") || exit
+    printf '%s\n' "${digest%% *}"
+)
+
+fetch_archive() {
+    cmd curl -fLsS --retry 3 -o "$TTREK_DOWNLOAD_FILE" "$1" || return 1
+    [ -n "$2" ] || return 0
+    actual=$(shared_archive_hash "$TTREK_DOWNLOAD_FILE") || return 1
+    if [ "$actual" != "$2" ]; then
+        echo "$PACKAGE@$VERSION: SHA-256 mismatch for $1: expected $2, got $actual" >&2
+        return 1
+    fi
+}

@@ -91,6 +91,14 @@ with tempfile.TemporaryDirectory(prefix="ttrek clone ") as temporary:
     symlink.symlink_to(root / "absent", target_is_directory=True)
     run("clone", *source_args, "demo", "-outdir", str(symlink), ok=False)
     assert symlink.is_symlink() and not (root / "absent").exists()
+    bad_archive = root / "bad-pin"
+    make_recipe("bad-pin", "1.0.0", [
+        {"cmd": "download", "url": (root / "wrong-source").as_uri(), "sha256": "0" * 64},
+        {"cmd": "unpack"}])
+    (root / "wrong-source").write_bytes(b"corrupt")
+    failure = run("clone", *source_args, "bad-pin", "-outdir", str(bad_archive), ok=False)
+    assert "SHA-256 mismatch" in failure.stderr and not bad_archive.exists()
+
     make_recipe("meta", "1.0.0", [])
     assert "no source archive" in run("clone", *source_args, "meta", ok=False).stderr
     make_recipe("git-only", "1.0.0", [{"cmd": "git", "url": "https://example.invalid/repo"}])

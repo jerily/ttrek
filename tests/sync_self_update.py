@@ -156,10 +156,14 @@ with tempfile.TemporaryDirectory(prefix="ttrek maintenance ") as temporary:
     target = ("macos-" + ("arm64" if machine == "arm64" else "x86_64")) if sys.platform == "darwin" else f"linux-{machine}-" + ("glibc" if platform.libc_ver()[0] == "glibc" else "musl")
     for executable in (BINARY, PRODUCTION):
         assert f"Platform: {target}\n" in run("version", binary=executable).stdout
+    current_version = run("self-update", "-version").stdout.strip()
+    next_major = int(current_version.split(".", 1)[0]) + 1
+    available_version = f"{next_major}.0.0"
     # A tiny executable implements the release version probe without another compiler target.
-    payload = b'#!/bin/sh\nprintf "2.0.0\\n"\n'
-    metadata = {"version": "2.0.0", "target": target, "sha256": hashlib.sha256(payload).hexdigest()}
+    payload = f'#!/bin/sh\nprintf "{available_version}\\n"\n'.encode()
+    metadata = {"version": available_version, "target": target, "sha256": hashlib.sha256(payload).hexdigest()}
     requests = []
+    latest_redirect = None
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -169,6 +173,11 @@ with tempfile.TemporaryDirectory(prefix="ttrek maintenance ") as temporary:
             requests.append(self.path)
             path = urlsplit(self.path).path
             if path == f"/releases/latest/{target}":
+                if latest_redirect is not None:
+                    self.send_response(302)
+                    self.send_header("Location", latest_redirect)
+                    self.end_headers()
+                    return
                 body = json.dumps(metadata).encode()
             elif path == "/binary":
                 body = payload
@@ -191,8 +200,18 @@ with tempfile.TemporaryDirectory(prefix="ttrek maintenance ") as temporary:
             # binding port 8080 or contacting an existing development server.
             local_env = dict(env, ENV="LOCAL", http_proxy=address, NO_PROXY="", no_proxy="", ALL_PROXY="")
             local_env.pop("TTREK_TEST_RELEASE_ROOT")
-            assert "2.0.0 is available" in run("self-update", "-check", binary=PRODUCTION, process_env=local_env).stdout
+            assert f"{available_version} is available" in run("self-update", "-check", binary=PRODUCTION, process_env=local_env).stdout
             assert requests[-1] == f"http://localhost:8080/releases/latest/{target}"
+            # Production allows the initial development HTTP endpoint only. A redirect
+            # to HTTP must fail before requesting even another local path.
+            latest_redirect = address + "/binary"
+            before = len(requests)
+            redirected = run("self-update", "-check", binary=PRODUCTION, process_env=local_env, ok=False)
+            assert "Could not check ttrek.sh" in redirected.stderr and len(requests) == before + 1
+            latest_redirect = None
+            metadata["padding"] = " " * 65536
+            assert "Could not check ttrek.sh" in run("self-update", "-check", ok=False).stderr
+            del metadata["padding"]
             stamp = checkout / ".git/ttrek-last-sync"
             stamp_content = stamp.read_bytes()
             stamp.unlink()
@@ -201,13 +220,17 @@ with tempfile.TemporaryDirectory(prefix="ttrek maintenance ") as temporary:
             assert len(failed.stderr.splitlines()) == 1, failed.stderr
             assert requests[-1].startswith("http://localhost:8080/registry/")
             stamp.write_bytes(stamp_content)
-            current_version = run("self-update", "-version").stdout.strip()
             assert current_version == run("self-update", "-version", binary=PRODUCTION).stdout.strip()
-            assert "2.0.0 is available" in run("self-update", "-check").stdout
+            assert f"{available_version} is available" in run("self-update", "-check").stdout
             assert "/binary" not in requests
             candidate = root / "installed ttrek"
             shutil.copy2(BINARY, candidate)
             original = candidate.read_bytes()
+            metadata["url"] = candidate.as_uri()
+            refused = run("self-update", binary=candidate, ok=False)
+            assert "Release download failed" in refused.stderr
+            assert candidate.read_bytes() == original and not list(root.glob(".ttrek-update-*"))
+            metadata["url"] = address + "/binary"
             metadata["sha256"] = "0" * 64
             run("self-update", binary=candidate, ok=False)
             assert candidate.read_bytes() == original
@@ -220,10 +243,10 @@ with tempfile.TemporaryDirectory(prefix="ttrek maintenance ") as temporary:
             metadata["version"] = current_version
             assert "up to date" in run("self-update", binary=candidate).stdout
             assert candidate.read_bytes() == original
-            metadata["version"] = "3.0.0"
+            metadata["version"] = f"{next_major}.0.1"
             run("self-update", binary=candidate, ok=False)
             assert candidate.read_bytes() == original
-            metadata["version"] = "2.0.0"
+            metadata["version"] = available_version
             link = root / "ttrek-link"
             link.symlink_to(candidate)
             run("self-update", binary=link)
@@ -253,7 +276,7 @@ with tempfile.TemporaryDirectory(prefix="ttrek maintenance ") as temporary:
                         break
                     chunks.append(chunk)
                 output = b"".join(chunks).decode()
-                assert "ttrek 2.0.0 is available" in output, output
+                assert f"ttrek {available_version} is available" in output, output
             finally:
                 if slave is not None:
                     os.close(slave)

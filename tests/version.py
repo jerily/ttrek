@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix="ttrek-version-") as directory:
     assert version(executable=fixture)["Debug build"] == "on"
     for value in ("1", "0", ""):
         assert version(process_env=dict(env, TTREK_DEBUG=value))["Debug"] == "on (TTREK_DEBUG)"
-    for value in ("0", "false", "no", "off", "FALSE", "", "invalid"):
+    for value in ("0", "false", "no", "off", "FALSE", "", "invalid", "2", "-1", "0.5", "01"):
         assert version(process_env=dict(env, TTREK_TELEMETRY=value))["Telemetry"] == "off"
     for value in ("1", "true", "yes", "on", "TRUE"):
         assert version(process_env=dict(env, TTREK_TELEMETRY=value))["Telemetry"] == "on"

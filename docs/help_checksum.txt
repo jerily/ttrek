@@ -1,0 +1,6 @@
+Usage: checksum [-recipe] FILE
+
+Print the lowercase SHA-256 digest of a file. With -recipe, read a ttrek.json
+recipe and print the SHA-256 of its download digests in canonical order.
+Recipes without download steps produce no output. Every download in a
+checksummed recipe must declare a 64-digit hexadecimal sha256.

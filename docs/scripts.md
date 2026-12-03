@@ -164,8 +164,10 @@ Preparation is locked, extracts into a temporary directory, and publishes a
 completion marker and read-only source tree together. Failed or interrupted
 extractions are retried; changed archive contents get a new entry. Recipe
 downloads are published atomically so concurrent packages cannot read a partial
-download. Shared preparation requires `sha256sum` or `shasum`, and `flock` or
-Perl (the fallback on macOS), in both install modes.
+download. A download step's optional `sha256` pins the bytes from the upstream
+or mirror. Generated scripts use `sha256sum` for archive checksums. Native
+installs use the bundled thashlib. Both require `flock` or Perl for shared
+preparation.
 
 Shared trees cannot be targets of `into`. `patch`, `git`, and `autogen` are
 rejected while the selected source is shared; they remain available on private

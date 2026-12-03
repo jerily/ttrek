@@ -52,3 +52,21 @@ with tempfile.TemporaryDirectory(prefix="ttrek unpack ") as temporary:
             path = destination / name
             assert path.read_text() == contents, (extension, name)
             assert path.stat().st_mtime == mtime, (extension, name, path.stat().st_mtime)
+
+    # A wrapper is optional. Preserve standalone members, executable bits and
+    # the relative paths printed by the existing CLI in debug mode.
+    (source / "tool").write_text("#!/bin/sh\n")
+    (source / "tool").chmod(0o755)
+    with tarfile.open(root / "-mixed.tar", "w") as output:
+        output.add(source, arcname="wrapper", recursive=False)
+        output.add(source / "tool", arcname="tool")
+        output.add(source / "tool", arcname="wrapper/script")
+    out = root / "mixed output"
+    out.mkdir()
+    result = subprocess.run([BINARY, "unpack", "-mixed.tar", out.name], cwd=root,
+                            env=dict(os.environ, TTREK_DEBUG="1", TTREK_NO_UPDATE_CHECK="1"),
+                            capture_output=True, text=True, check=True, timeout=30)
+    for entry, name in (("tool", "tool"), ("wrapper/script", "script")):
+        assert f"Extracting entry: '{entry}' -> '{out.name}/{name}'" in result.stdout, result.stdout
+        assert (out / name).read_text() == "#!/bin/sh\n" and (out / name).stat().st_mode & 0o111
+    assert not (out / "wrapper").exists()

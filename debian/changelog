@@ -1,3 +1,12 @@
+ttrek (2.0.0-1) unstable; urgency=medium
+
+  * Package the Tcl 9.0 rewrite with its statically linked solver binding.
+  * Include the pinned public binding and its notices in the source archive.
+  * Declare BSD-3-Clause as the primary license and add the upstream contact.
+  * Track upstream source releases and publish the packaging repository URL.
+
+ -- Neofytos Dimitriou <neo@jerily.cy>  Wed, 02 Dec 2026 12:00:00 -0500
+
 ttrek (1.9.0-1~ppa1) resolute; urgency=medium
 
   * Batch package lookups and build plans by registry.

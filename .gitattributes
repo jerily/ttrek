@@ -1,0 +1,2 @@
+# Unified diffs prefix empty context lines with a space.
+cmake/patches/*.patch whitespace=-blank-at-eol,-blank-at-eof

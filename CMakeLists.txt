@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(ttrek VERSION 1.9.0 LANGUAGES C CXX)
+project(ttrek VERSION 2.0.0 LANGUAGES C CXX)
 
 option(USE_SYSTEM_LIBS "Link against system development libraries" OFF)
 option(USE_CPPCHECK "Enable source testing with cppcheck at build time" OFF)
@@ -67,153 +67,40 @@ else()
     message(STATUS "cppcheck: is not enabled")
 endif()
 
-set(SATDEPSOLVER_SOURCE_DIR "" CACHE PATH "Override the vendored satdepsolver source directory")
-if(NOT SATDEPSOLVER_SOURCE_DIR)
-    set(SATDEPSOLVER_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendor/satdepsolver-cpp")
-endif()
-if(NOT EXISTS "${SATDEPSOLVER_SOURCE_DIR}/CMakeLists.txt")
-    message(FATAL_ERROR "Missing satdepsolver sources. Use the complete release tarball or run git submodule update --init.")
-endif()
-add_subdirectory("${SATDEPSOLVER_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/satdepsolver" EXCLUDE_FROM_ALL)
-
-add_custom_command(
-  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/install_common_dynamic.sh.h
-  COMMAND cat ${CMAKE_CURRENT_SOURCE_DIR}/src/install_common_dynamic.sh | od -A n -v -t xC | sed 's@[^0-9A-Fa-f]@@g\;s@..@0x&, @g' >${CMAKE_CURRENT_BINARY_DIR}/install_common_dynamic.sh.h
-  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/install_common_dynamic.sh
-)
-
-add_custom_command(
-  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/script_package.sh.h
-  COMMAND cat ${CMAKE_CURRENT_SOURCE_DIR}/src/script_package.sh | od -A n -v -t xC | sed 's@[^0-9A-Fa-f]@@g\;s@..@0x&, @g' >${CMAKE_CURRENT_BINARY_DIR}/script_package.sh.h
-  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/script_package.sh
-)
-
-add_custom_command(
-  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/install_common_static.sh.h
-  COMMAND cat ${CMAKE_CURRENT_SOURCE_DIR}/src/install_common_static.sh | od -A n -v -t xC | sed 's@[^0-9A-Fa-f]@@g\;s@..@0x&, @g' >${CMAKE_CURRENT_BINARY_DIR}/install_common_static.sh.h
-  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/install_common_static.sh
-)
-
-add_custom_command(
-  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/script_header.sh.h
-  COMMAND cat ${CMAKE_CURRENT_SOURCE_DIR}/src/script_header.sh | od -A n -v -t xC | sed 's@[^0-9A-Fa-f]@@g\;s@..@0x&, @g' >${CMAKE_CURRENT_BINARY_DIR}/script_header.sh.h
-  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/script_header.sh
-)
-
-foreach(ACTIVATION_SCRIPT activate.sh activate.zsh)
-    add_custom_command(
-      OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${ACTIVATION_SCRIPT}.h
-      COMMAND cat ${CMAKE_CURRENT_SOURCE_DIR}/src/${ACTIVATION_SCRIPT} | od -A n -v -t xC | sed 's@[^0-9A-Fa-f]@@g\;s@..@0x&, @g' >${CMAKE_CURRENT_BINARY_DIR}/${ACTIVATION_SCRIPT}.h
-      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/${ACTIVATION_SCRIPT}
-    )
-endforeach()
-
-file(GLOB HELP_TOPICS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/docs" "${CMAKE_CURRENT_SOURCE_DIR}/docs/help_*.txt")
-
-set(HELP_TOPICS_H) # List of *.h files for the help topics
-foreach (HELP_TOPIC ${HELP_TOPICS})
-    list(APPEND HELP_TOPICS_H ${CMAKE_CURRENT_BINARY_DIR}/${HELP_TOPIC}.h)
-    add_custom_command(
-      OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${HELP_TOPIC}.h
-      COMMAND "${CMAKE_COMMAND}"
-        "-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/docs/${HELP_TOPIC}"
-        "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/${HELP_TOPIC}.h"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedHelp.cmake"
-      DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/${HELP_TOPIC}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedHelp.cmake"
-      VERBATIM
-    )
-endforeach()
-
-add_custom_command(
-  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/check_dependencies.sh.h
-  COMMAND cat ${CMAKE_CURRENT_SOURCE_DIR}/src/check_dependencies.sh | od -A n -v -t xC | sed 's@[^0-9A-Fa-f]@@g\;s@..@0x&, @g' >${CMAKE_CURRENT_BINARY_DIR}/check_dependencies.sh.h
-  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/check_dependencies.sh
-)
+file(GLOB help_resources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/help_*.txt")
+set(shell_resources src/activate.sh src/activate.zsh src/script_package.sh src/script_header.sh src/install_common_static.sh
+    src/install_common_dynamic.sh src/check_dependencies.sh)
 
 add_executable(${TARGET}
-        ${CMAKE_CURRENT_BINARY_DIR}/activate.sh.h
-        ${CMAKE_CURRENT_BINARY_DIR}/activate.zsh.h
-        ${CMAKE_CURRENT_BINARY_DIR}/check_dependencies.sh.h
-        ${CMAKE_CURRENT_BINARY_DIR}/install_common_dynamic.sh.h
-        ${CMAKE_CURRENT_BINARY_DIR}/script_package.sh.h
-        ${CMAKE_CURRENT_BINARY_DIR}/install_common_static.sh.h
-        ${CMAKE_CURRENT_BINARY_DIR}/script_header.sh.h
-        ${HELP_TOPICS_H}
-        src/ttrek_solver.cc
-        src/ttrek_solver.h
-        src/ttrek_git.c
-        src/ttrek_git.h
-        src/semver/semver.c
-        src/PackageDatabase.h
-        src/base64/cdecode.c
-        src/base64/cencode.c
-        src/semver/semver.c
-        src/base64.c
-        src/registry.c
-        src/registrySources.cc
-        src/registryHttp.c
-        src/registryLocal.cc
-        src/syncSubCmd.cc
-        src/selfUpdateSubCmd.cc
-        src/versionSubCmd.c
-        src/initSubCmd.c
-        src/installSubCmd.c
-        src/genScriptSubCmd.cc
-        src/runSubCmd.c
-        src/activateSubCmd.c
-        src/updateSubCmd.c
-        src/ttrek.c
-        src/common.c
-        src/common.h
-        src/base64/cdecode.h
-        src/base64/cencode.h
-        src/installer.h
-        src/installer.c
-        src/recipeDependencies.cc
-        src/recipeDependencies.h
-        src/fsmonitor/fsmonitor.h
-        src/fsmonitor/fsmonitor.c
-        src/listSubCmd.c
-        src/searchSubCmd.c
-        src/cloneSubCmd.cc
-        src/useSubCmd.c
-        src/uninstallSubCmd.c
-        src/downloadSubCmd.c
-        src/unpackSubCmd.c
-        src/ttrek_telemetry.c
-        src/ttrek_telemetry.h
-        src/ttrek_genInstall.c
-        src/ttrek_genInstall.h
-        src/helpSubCmd.c
-        src/ttrek_help.c
-        src/ttrek_help.h
-        src/ttrek_help_messages.h
-        src/ttrek_useflags.c
-        src/ttrek_buildInstructions.c
-        src/ttrek_buildInstructions.h
-        src/scriptsSubCmd.c
-        src/ttrek_scripts.c
-        src/ttrek_scripts.h
-)
+    src/activateShell.c src/common.c src/launcher.c src/tclRelease.cc)
 
 add_library(ttrek_dependencies INTERFACE)
-target_link_libraries(ttrek_dependencies INTERFACE satdepsolver::satdepsolver)
+add_library(ttrek_libgit2 INTERFACE)
+add_library(ttrek_libarchive INTERFACE)
+find_package(Threads REQUIRED)
 if(USE_SYSTEM_LIBS)
-    find_package(OpenSSL REQUIRED)
+    find_package(OpenSSL 3.0 REQUIRED)
     find_package(CURL REQUIRED)
     find_package(ZLIB REQUIRED)
-    find_package(LibArchive REQUIRED)
+    find_package(LibArchive 3.3 REQUIRED)
     find_package(PkgConfig REQUIRED)
-    pkg_check_modules(GIT2 REQUIRED IMPORTED_TARGET libgit2)
-    pkg_check_modules(CJSON REQUIRED IMPORTED_TARGET libcjson)
-    pkg_search_module(TCL REQUIRED IMPORTED_TARGET tcl>=9.0 tcl9.0 tcl9.1)
-    target_link_libraries(ttrek_dependencies INTERFACE PkgConfig::TCL PkgConfig::CJSON
-        PkgConfig::GIT2 LibArchive::LibArchive CURL::libcurl OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB)
+    pkg_check_modules(GIT2 REQUIRED IMPORTED_TARGET libgit2>=1.9)
+    pkg_search_module(TCL REQUIRED IMPORTED_TARGET tcl9.0 tcl>=9.0)
+    if(NOT TCL_VERSION MATCHES "^9[.]0([.]|$)")
+        message(FATAL_ERROR "The system build requires Tcl 9.0.x, found ${TCL_VERSION}")
+    endif()
+    find_path(TTREK_TCL90_INCLUDE_DIR tcl.h HINTS ${TCL_INCLUDE_DIRS} REQUIRED)
+    set(TCL_INCLUDE_PATH "${TTREK_TCL90_INCLUDE_DIR}")
+    find_library(TTREK_TCL90_STUB_LIBRARY NAMES tclstub9.0 tclstub NAMES_PER_DIR HINTS ${TCL_LIBRARY_DIRS} REQUIRED)
+    target_link_libraries(ttrek_libgit2 INTERFACE PkgConfig::GIT2)
+    target_link_libraries(ttrek_libarchive INTERFACE LibArchive::LibArchive)
+    target_link_libraries(ttrek_dependencies INTERFACE PkgConfig::TCL
+        CURL::libcurl OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB)
 else()
     set(static_libdir "${CMAKE_INSTALL_PREFIX}/lib")
-    find_library(TTREK_TCL_LIBRARY NAMES libtcl9.1.a libtcl9.0.a PATHS "${static_libdir}" NO_DEFAULT_PATH REQUIRED)
-    find_library(TTREK_CJSON_LIBRARY NAMES libcjson.a PATHS "${static_libdir}" NO_DEFAULT_PATH REQUIRED)
+    set(TCL_INCLUDE_PATH "${CMAKE_INSTALL_PREFIX}/include")
+    find_library(TTREK_TCL90_STUB_LIBRARY NAMES libtclstub.a libtclstub9.0.a PATHS "${static_libdir}" NO_DEFAULT_PATH REQUIRED)
+    find_library(TTREK_TCL90_LIBRARY NAMES libtcl9.0.a PATHS "${static_libdir}" NO_DEFAULT_PATH REQUIRED)
     find_library(TTREK_GIT2_LIBRARY NAMES libgit2.a PATHS "${static_libdir}" NO_DEFAULT_PATH REQUIRED)
     find_library(TTREK_ARCHIVE_LIBRARY NAMES libarchive.a PATHS "${static_libdir}" NO_DEFAULT_PATH REQUIRED)
     find_library(TTREK_CURL_LIBRARY NAMES libcurl.a PATHS "${static_libdir}" NO_DEFAULT_PATH REQUIRED)
@@ -221,11 +108,17 @@ else()
     find_library(TTREK_CRYPTO_LIBRARY NAMES libcrypto.a PATHS "${static_libdir}" "${CMAKE_INSTALL_PREFIX}/lib64" NO_DEFAULT_PATH REQUIRED)
     find_library(TTREK_ZLIB_LIBRARY NAMES libz.a PATHS "${static_libdir}" NO_DEFAULT_PATH REQUIRED)
     target_include_directories(ttrek_dependencies INTERFACE "${CMAKE_INSTALL_PREFIX}/include")
-    target_link_libraries(ttrek_dependencies INTERFACE ${TTREK_TCL_LIBRARY} ${TTREK_CJSON_LIBRARY}
-        ${TTREK_GIT2_LIBRARY} ${TTREK_ARCHIVE_LIBRARY} ${TTREK_CURL_LIBRARY} ${TTREK_SSL_LIBRARY}
+    target_include_directories(ttrek_libgit2 INTERFACE "${CMAKE_INSTALL_PREFIX}/include")
+    target_include_directories(ttrek_libarchive INTERFACE "${CMAKE_INSTALL_PREFIX}/include")
+    target_link_libraries(ttrek_libarchive INTERFACE ${TTREK_ARCHIVE_LIBRARY}
+        ${TTREK_CRYPTO_LIBRARY} ${TTREK_ZLIB_LIBRARY})
+    target_link_libraries(ttrek_libgit2 INTERFACE ${TTREK_GIT2_LIBRARY} ${TTREK_SSL_LIBRARY}
+        ${TTREK_CRYPTO_LIBRARY} ${TTREK_ZLIB_LIBRARY} ${CMAKE_DL_LIBS})
+    target_link_libraries(ttrek_dependencies INTERFACE ${TTREK_TCL90_LIBRARY}
+        ${TTREK_CURL_LIBRARY} ${TTREK_SSL_LIBRARY}
         ${TTREK_CRYPTO_LIBRARY} ${TTREK_ZLIB_LIBRARY})
 endif()
-target_link_libraries(ttrek_dependencies INTERFACE ${EXTRA_LIBS} ${CMAKE_DL_LIBS})
+target_link_libraries(ttrek_dependencies INTERFACE Threads::Threads ${EXTRA_LIBS} ${CMAKE_DL_LIBS})
 target_include_directories(${TARGET} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(${TARGET} PRIVATE ttrek_dependencies)
 if (NOT APPLE AND NOT USE_SYSTEM_LIBS)
@@ -235,24 +128,65 @@ if (NOT APPLE AND NOT USE_SYSTEM_LIBS)
         if(TTREK_USE_GLIBC)
             # Static glibc can dlopen incompatible host NSS modules during DNS
             # lookups. Use the host libc while keeping other dependencies static.
-            target_link_options(${TARGET} PRIVATE -static-libgcc -static-libstdc++)
+            # The compatibility binary must use the same C++ runtime as production.
+            target_link_options(ttrek_dependencies INTERFACE -static-libgcc -static-libstdc++)
         else()
-            target_link_options(${TARGET} PRIVATE -static)
+            target_link_options(ttrek_dependencies INTERFACE -static)
         endif()
     endif()
 endif()
 
+include(CTest)
+set(TCL_STUB_LIBRARY "${TTREK_TCL90_STUB_LIBRARY}")
+find_program(TTREK_TCL90_TCLSH NAMES tclsh9.0 HINTS "${CMAKE_INSTALL_PREFIX}/bin" REQUIRED)
+set(TCL_TCLSH "${TTREK_TCL90_TCLSH}")
+set(tcl_header "${TCL_INCLUDE_PATH}/tcl.h")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${tcl_header}")
+file(STRINGS "${tcl_header}" tcl_patch_line REGEX "define[ \t]+TCL_PATCH_LEVEL[ \t]+")
+if(NOT tcl_patch_line MATCHES [=["(9[.]0[.][0-9]+)"]=])
+    message(FATAL_ERROR "Expected Tcl 9.0.x headers in ${TCL_INCLUDE_PATH}")
+endif()
+set(ttrek_tcl_patch_level "${CMAKE_MATCH_1}")
+add_subdirectory(vendor/satdepsolver-cpp EXCLUDE_FROM_ALL)
+add_subdirectory(vendor/satdepsolver-tcl EXCLUDE_FROM_ALL)
+
+include(cmake/EmbeddedPackages.cmake)
+
+file(GLOB TTREK_TCL_MODULES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tcl/*.tcl")
+set(runtime_archive "${CMAKE_CURRENT_BINARY_DIR}/runtime_archive.c")
+add_custom_command(OUTPUT "${runtime_archive}"
+    COMMAND "${TCL_TCLSH}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BundleRuntime.tcl"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tcl" "${runtime_archive}" "${ttrek_tcl_patch_level}"
+    DEPENDS "${tcl_header}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BundleRuntime.tcl" "${TCL_TCLSH}" ${TTREK_TCL_MODULES} ${help_resources} ${shell_resources}
+        vendor/thashlib/LICENSE vendor/tarchive/LICENSE vendor/tgit2/LICENSE vendor/tjson/LICENSE vendor/trequests/LICENSE
+        LICENSE vendor/satdepsolver-tcl/LICENSE vendor/satdepsolver-tcl/licenses/ttrek-MIT.txt
+        vendor/satdepsolver-tcl/licenses/semver-MIT.txt vendor/satdepsolver-tcl/licenses/Range-MPL-2.0.txt
+        vendor/satdepsolver-tcl/licenses/satdepsolver-BSD-3-Clause.txt vendor/tjson/src/cJSON/cJSON.h
+    VERBATIM)
+add_library(ttrek_runtime_archive OBJECT "${runtime_archive}")
+
+function(ttrek_enable_tcl target)
+    target_sources(${target} PRIVATE src/tclRuntime.cc src/tclProcess.cc src/tclSources.cc)
+    target_link_libraries(${target} PRIVATE ttrek_runtime_archive satdepsolver-tcl::static
+        ttrek_thashlib ttrek_tarchive ttrek_tgit2 ttrek_tjson ttrek_trequests ttrek_dependencies)
+endfunction()
+
+get_target_property(TTREK_COMMON_SOURCES ttrek SOURCES)
+ttrek_enable_tcl(ttrek)
 install(TARGETS ${TARGET} RUNTIME DESTINATION bin)
 
-include(CTest)
 if(BUILD_TESTING)
-    add_executable(test_solver src/sat-solver/tests/solve.cc src/semver/semver.c)
-    target_link_libraries(test_solver PRIVATE ttrek_dependencies)
-    target_compile_options(test_solver PRIVATE -UNDEBUG)
-    target_compile_definitions(test_solver PRIVATE SOLVER_FIXTURE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/src/sat-solver/tests/fixtures/registry.json")
-    add_test(NAME package_solver COMMAND test_solver)
-
+    # The binding registers these tests itself only in standalone builds.
+    add_custom_target(solver_binding_test_module ALL DEPENDS satdepsolver_tcl_shared)
+    add_test(NAME solver_binding COMMAND "${TCL_TCLSH}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/solver_binding.tcl"
+        "$<TARGET_FILE:satdepsolver_tcl_shared>" "${CMAKE_CURRENT_SOURCE_DIR}/vendor/satdepsolver-tcl/tests/binding.tcl")
+    add_test(NAME semver COMMAND "${TCL_TCLSH}" "${CMAKE_CURRENT_SOURCE_DIR}/vendor/satdepsolver-tcl/tests/semver.tcl"
+        "$<TARGET_FILE:satdepsolver_tcl_shared>")
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME package_solver COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/package_solver.py
+        $<TARGET_FILE:ttrek> "${CMAKE_CURRENT_SOURCE_DIR}/src/sat-solver/tests/fixtures/registry.json")
+    add_test(NAME standalone COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/standalone.py
+        $<TARGET_FILE:ttrek>)
     add_test(NAME cmake_logging COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake_logging.py)
     add_test(NAME release_abi COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_abi.py)
     add_test(NAME help COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/help.py
@@ -275,14 +209,23 @@ if(BUILD_TESTING)
     # The dependency build installs curl here. Prefer it over a host curl that
     # may be sandboxed and unable to read the tests' temporary file:// archives.
     find_program(TTREK_TEST_CURL NAMES curl HINTS "${CMAKE_INSTALL_PREFIX}/bin" REQUIRED)
-    get_target_property(TTREK_TEST_SOURCES ttrek SOURCES)
-    list(REMOVE_ITEM TTREK_TEST_SOURCES src/registry.c)
-    add_executable(ttrek_fixture ${TTREK_TEST_SOURCES} tests/registry_fixture.c)
+    set(TTREK_V1_EXECUTABLE "$ENV{TTREK_V1_EXECUTABLE}" CACHE FILEPATH
+        "Released ttrek 1.9.0 executable for the state compatibility test")
+    if(TTREK_V1_EXECUTABLE)
+        if(NOT EXISTS "${TTREK_V1_EXECUTABLE}")
+            message(FATAL_ERROR "Missing ttrek reference executable: ${TTREK_V1_EXECUTABLE}")
+        endif()
+        add_test(NAME v2_state_interop COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/v2_state_interop.py
+            "${TTREK_V1_EXECUTABLE}" $<TARGET_FILE:ttrek>)
+    else()
+        message(STATUS "Set TTREK_V1_EXECUTABLE to enable v1 state compatibility testing")
+    endif()
+    add_executable(ttrek_fixture ${TTREK_COMMON_SOURCES})
     # Debug diagnostics must also leave generated stdout scripts intact.
     target_compile_definitions(ttrek_fixture PRIVATE DEBUG)
     target_compile_definitions(ttrek_fixture PRIVATE TTREK_TEST_RELEASES)
     target_include_directories(ttrek_fixture PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}")
-    target_link_libraries(ttrek_fixture PRIVATE ttrek_dependencies)
+    ttrek_enable_tcl(ttrek_fixture)
     add_test(NAME version COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/version.py
         $<TARGET_FILE:ttrek> $<TARGET_FILE:ttrek_fixture> $<CONFIG>)
     add_test(NAME telemetry COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/telemetry.py

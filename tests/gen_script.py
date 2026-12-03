@@ -127,6 +127,31 @@ with tempfile.TemporaryDirectory(prefix="ttrek gen-script ' ") as temporary:
     generate("app@9.0.0", ok=False)
     app_path = f"/registry/app/1.0.0/{platform.system()}/{platform.machine()}"
     broken = copy.deepcopy(registry)
+    # Shell quoting and option prefixes are part of the registry recipe format.
+    # Generate through the standalone CLI so this also exercises zipfs resources.
+    broken[app_path]["install_script"] = [
+        {"cmd": "git", "url": "a'b", "branch": "two words", "recurse-submodules": True},
+        {"cmd": "npm_install", "packages": ["one two"]},
+        {"cmd": "env_variable", "op": "prepend", "name": "FLAGS", "value": "$(literal) $PREFIX"},
+        {"cmd": "configure", "option_prefix": "-", "options": [
+            {"name": "key", "value": "two words", "option_prefix": "/"},
+            {"name": "disabled", "if": "+missing"}]},
+        {"cmd": "make", "parallel": 3, "options": [{"name": "FLAG", "value": "$PREFIX"}]},
+        {"cmd": "make_install", "target": "install all"}]
+    registry_file.write_text(json.dumps(broken))
+    generated = generate("-shell", "sh").stdout
+    for fragment in (
+            """clone 'a'"'"'b' --depth 1 --single-branch --branch 'two words' --recurse-submodules .""",
+            "npm install 'one two'",
+            r'''FLAGS="\$(literal) $PREFIX"' '"${FLAGS}"''',
+            ''''-'prefix="$INSTALL_DIR" '/''key'="two words"''',
+            '''cmd make -j'3' "FLAG"="$PREFIX"''',
+            'cmd make "install all"'):
+        assert fragment in generated, fragment
+    assert '"disabled"' not in generated
+    parsed = run(["sh", "-n"], input=generated)
+    assert parsed.returncode == 0, parsed.stderr
+
     broken[app_path]["install_script"] = [{"cmd": "unknown"}]
     registry_file.write_text(json.dumps(broken))
     generate(ok=False)

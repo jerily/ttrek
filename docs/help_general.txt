@@ -20,6 +20,7 @@ create or clone this directory.
 Available commands:
     init
     clone
+    checksum
     install
     pretend
     gen-script

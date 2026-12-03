@@ -85,6 +85,10 @@ in only one root-project section; duplicate names across those sections are reje
 
 ### Rebuilds and version selection
 
+Comma-separated bounds must have a common version. For example,
+`ttrek pretend 'tcl@>9.1.0,<9.0.0'` reports a resolution conflict on the Tcl
+branch. Earlier releases could treat this empty intersection as unconstrained.
+
 USE flags belong to each installation. Configure them with
 `ttrek use-flags set +static -debug`, inspect them with `ttrek use-flags ls`,
 or clear them with `ttrek use-flags set`. The settings live in the installation's

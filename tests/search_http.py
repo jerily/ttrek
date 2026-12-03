@@ -69,6 +69,17 @@ with tempfile.TemporaryDirectory(prefix="ttrek-search-http-") as temporary:
             response[0]["languages"] = languages
             assert "languages" in run("search", "tcl", ok=False).stderr
         del response[0]["languages"]
+        # Old registries may attach unknown JSON fields to search rows.
+        # Compare known string behavior as well as long and overflowing numbers.
+        original = response
+        for extra in (r'"meta":"head\u0000tail"', '"meta":1e999', '"meta":' + "9" * 64,
+                      '"meta":' + "9" * 400, '"meta":1e999,"meta":0'):
+            response = (r'[{"name":"tcl","description":"Tcl language\u0000tail","match":"exact",' +
+                        extra + '}]')
+            assert run("search", "tcl").stdout == "tcl\tTcl language\n"
+        response += ' trailing'
+        assert "Invalid registry search" in run("search", "tcl", ok=False).stderr
+        response = original
         assert not list(home.iterdir()) and not list(work.iterdir())
         for query in ("web server", "a+b", "  TCL  "):
             run("search", "-registry", address + "/custom", query)

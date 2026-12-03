@@ -26,34 +26,39 @@ existing checksum records when adding a release.
 
 ## Source release and Debian packages
 
-From a checkout of the release revision, initialize the solver and prepare the
-source archive. Substitute the release tag you are packaging:
+Initialize the public submodules in your checkout of the release revision and
+run the archive script with the tag you are packaging.
 
 ```sh
 git submodule update --init
-./bin/prepare-source.py v1.9.0
+./bin/prepare-source.py v2.0.0
 ```
 
-Attach `dist/ttrek-1.9.0.tar.gz` to the release. The script reads the parent
-revision and its recorded solver commit from Git. The archive includes the
-solver headers, license, and tests. GitHub's automatic tag downloads omit the
-submodule contents. The compiled executable includes the solver at build time.
+Attach `dist/ttrek-2.0.0.tar.gz` to the release. The script archives the public
+submodule commits recorded at that revision. On the Tcl branch the archive
+includes satdepsolver-cpp, satdepsolver-tcl, tarchive, tgit2, thashlib, tjson, trequests and their licenses. GitHub's
+automatic tag downloads omit submodule contents.
+Released executables embed Tcl, the application modules and the compiled
+extensions.
 
-For the Ubuntu PPA, set the package version and target series in
-`debian/changelog`. With the solver submodule initialized and `dpkg-dev`
-installed, prepare an unsigned source upload from the repository root:
+The Debian changelog targets unstable. The PPA helper adds a Resolute entry
+with a `~ppa1` suffix to the staged Ubuntu packaging. After initializing the public submodules and installing
+`dpkg-dev`, prepare an unsigned source upload from the repository root.
 
 ```sh
 ./bin/prepare-ubuntu-package.sh
 ```
 
-The command combines the matching upstream tag with this checkout's
+Pass an explicit upstream revision (for example `HEAD`) when preparing a package
+before tagging. The command combines the upstream revision with this checkout's
 `debian/` directory. It prints the path to the new `_source.changes` file
 under `build/ppa-v<upstream-version>/`. For a packaging-only update such as
 `1.8.0-1~ppa2`, use the same upstream tag and add a new changelog entry.
 Sign the printed changes file with `debsign`, then upload it with
 `dput ppa:jerily/ttrek <path-to-source.changes>`.
 
+Debian and Ubuntu builds use the distribution’s Tcl 9.0 development package
+and bundle the standard library from its matching interpreter.
 To build a local binary package on Ubuntu 26.04 amd64 or arm64, install the
 build dependencies in `debian/control` and run `dpkg-buildpackage -b -us -uc`
 inside the generated `ttrek-<upstream-version>/` directory. The Ubuntu package

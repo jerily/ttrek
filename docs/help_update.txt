@@ -34,5 +34,7 @@ keep their sources and build files; failed operations keep the shared caches.
     ttrek update -keep -y
 No-op and cancelled operations do not clean caches.
 
-The package plan shows programming languages in square brackets when available,
-for example: tjson@1.0.27 [C, TCL].
+Each update row shows the selected version and the version currently installed.
+A changed recipeChecksum schedules a rebuild at the same version. An installed
+package without a recorded checksum rebuilds once when its registry supplies one.
+Successful installations record the checksum in the manifest and lockfile.
