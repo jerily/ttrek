@@ -44,10 +44,12 @@ with tempfile.TemporaryDirectory(prefix="ttrek local registry ' ") as temporary:
     recipes = {}
     presets = ["", "two words", "café 世界", "one\ntwo", "'quoted'", '"double"',
                "$(touch preset-injected)", "`touch preset-injected`", "; touch preset-injected", "*", "--"]
+    probe = '#!/bin/sh\nprintf "%s\\n" "$0" "$@"\n'
     for name, dependencies in (("base", {}), ("app", {"base": "^1.0.0"})):
         source = root / name
         source.mkdir()
         (source / "value.c").write_text("int value(void) { return 41; }\n")
+        (source / "probe.sh").write_text(probe)
         (source / "CMakeLists.txt").write_text(
             "cmake_minimum_required(VERSION 3.22)\nproject(" + name + " C)\n"
             "option(BUILD_SHARED_LIBS \"Shared\" ON)\n"
@@ -55,7 +57,8 @@ with tempfile.TemporaryDirectory(prefix="ttrek local registry ' ") as temporary:
                "message(FATAL_ERROR \"Missing base dependency\")\nendif()\n" if name == "app" else "")
             + "add_library(" + name + " value.c)\n"
             "install(TARGETS " + name + " LIBRARY DESTINATION lib ARCHIVE DESTINATION lib)\n"
-            "install(FILES value.c DESTINATION include RENAME " + name + ".h)\n")
+            "install(FILES value.c DESTINATION include RENAME " + name + ".h)\n"
+            "install(PROGRAMS probe.sh DESTINATION lib/${PROJECT_NAME}${RECIPE_VERSION}/bin)\n")
         archive = root / (name + ".tar.gz")
         with tarfile.open(archive, "w:gz") as output:
             output.add(source, arcname=name)
@@ -68,7 +71,8 @@ with tempfile.TemporaryDirectory(prefix="ttrek local registry ' ") as temporary:
                 "-int value(void) { return 41; }\n+int value(void) { return 42; }\n")
             steps += [{"cmd": "patch", "filename": "value.diff", "p_num": "1"}]
         steps += [{"cmd": "cd"}, {"cmd": "cmake_config", "options": [
-            {"name": "BUILD_SHARED_LIBS", "value": "OFF", "if": "+static"}]},
+            {"name": "BUILD_SHARED_LIBS", "value": "OFF", "if": "+static"},
+            {"name": "RECIPE_VERSION", "value": "$VERSION"}]},
                   {"cmd": "cmake_make", "parallel": True}, {"cmd": "cmake_install"}]
         build = {"default": steps}
         if name == "app":
@@ -76,6 +80,7 @@ with tempfile.TemporaryDirectory(prefix="ttrek local registry ' ") as temporary:
                      (platform.system() + "." + platform.machine()).lower(): steps}
         recipes[name] = {"name": name, "version": "1.0.0", "dependencies": dependencies, "build": build}
         recipes[name]["scripts"] = {
+            "probe": {"package": "<self>", "file": "bin/probe.sh", "args": presets},
             "hello": "#!/bin/sh\nset -eu\nprintf '%s\\n' '" + name + "@1.0.0 café' \"$PROJECT_HOME\" \"$PROJECT_INSTALL_DIR\" \"$PWD\"\n"
                      "test -f \"$PROJECT_INSTALL_DIR/include/" + name + ".h\"\n"
                      'for argument do printf "%s\\n" "$argument"; done\n',
@@ -92,6 +97,7 @@ with tempfile.TemporaryDirectory(prefix="ttrek local registry ' ") as temporary:
             spec_recipe["scripts"]["empty-preset"] = {"file": "args.sh", "args": []}
             (directory / "plain.sh").write_text('for arg do printf "%s\\n" "$arg"; done\n')
             spec_recipe["scripts"]["plain-preset"] = {"file": "plain.sh", "args": ["plain"]}
+            spec_recipe["scripts"]["base-probe"] = {"package": "base", "file": "bin/probe.sh"}
         (directory / "ttrek.json").write_text(json.dumps(spec_recipe))
 
     # Bad options fail before init creates anything; both placements are accepted.
@@ -106,6 +112,7 @@ with tempfile.TemporaryDirectory(prefix="ttrek local registry ' ") as temporary:
     spec = json.loads(spec_file.read_text())
     spec["dependencies"] = {"app": "^1.0.0"}
     spec["scripts"] = {"hello": "printf project-script", "preInstall": "printf pre > pre-hook"}
+    spec["scripts"]["probe"] = {"package": "base", "file": "bin/probe.sh"}
     spec_file.write_text(json.dumps(spec))
     assert json.loads(lock_file.read_text())["registry"] == relative_registry
     assert not (project / "ttrek-venv/machine-id").exists()
@@ -149,9 +156,9 @@ with tempfile.TemporaryDirectory(prefix="ttrek local registry ' ") as temporary:
     registry.rename(hidden_registry)
     try:
         for package in ("base", "app"):
-            expected_scripts = {"hello", "preInstall", "fail"}
+            expected_scripts = {"hello", "preInstall", "fail", "probe"}
             if package == "app":
-                expected_scripts |= {"preset", "empty-preset", "plain-preset"}
+                expected_scripts |= {"preset", "empty-preset", "plain-preset", "base-probe"}
             assert set(run("scripts", "-package", package, "ls").stdout.splitlines()) == expected_scripts
             assert run("scripts", "-package", package, "describe", "hello").stdout == recipes[package]["scripts"]["hello"] + "\n"
             output = run("run", "-package", package, "-script", "hello", cwd=nested).stdout.splitlines()
@@ -165,6 +172,15 @@ with tempfile.TemporaryDirectory(prefix="ttrek local registry ' ") as temporary:
             assert not (project / "ttrek-venv/local/injected").exists()
             assert run("run", "-package", package, "-script", "hello", "--").stdout.splitlines() == output
         runtime = ["runtime", "", "two words"]
+        lib = project / "ttrek-venv/local/lib"
+        for package in ("base", "app"):
+            executable = lib / f"{package}1.0.0/bin/probe.sh"
+            assert run("run", "-package", package, "-script", "probe", "--", *runtime).stdout == (
+                "\n".join([str(executable), *presets, *runtime]) + "\n")
+            assert run("scripts", "-package", package, "describe", "probe").stdout == probe + "\n"
+        base_probe = lib / "base1.0.0/bin/probe.sh"
+        assert run("run", "-package", "app", "-script", "base-probe").stdout == str(base_probe) + "\n"
+        assert run("run", "-script", "probe", cwd=nested).stdout == str(base_probe) + "\n"
         assert run("run", "-package", "app", "-script", "preset", "--", *runtime).stdout == "\n".join(presets + runtime) + "\n"
         assert run("run", "-package", "app", "-script", "empty-preset", "--", *runtime).stdout == "\n".join(runtime) + "\n"
         assert run("run", "-package", "app", "-script", "plain-preset", "--", "tail").stdout == "plain\ntail\n"
@@ -243,6 +259,8 @@ with tempfile.TemporaryDirectory(prefix="ttrek local registry ' ") as temporary:
     run("update", "-y", "-registry", relative_registry)
     lock = json.loads(lock_file.read_text())
     assert lock["packages"]["base"]["version"] == "1.1.0"
+    assert not (lib / "base1.0.0").exists()
+    assert run("run", "-script", "probe").stdout == str(lib / "base1.1.0/bin/probe.sh") + "\n"
     assert lock["registry"] == relative_registry
     assert run("run", "-package", "base", "-script", "hello").stdout == "base@1.1.0"
     assert run("scripts", "-package", "base", "ls").stdout == "hello\n"
@@ -304,6 +322,7 @@ with tempfile.TemporaryDirectory(prefix="ttrek local registry ' ") as temporary:
     manifest.write_text(original)
     run("install", "-y", "-force", "app@1.0.0")
     run("uninstall", "-y", "app")
+    assert not (lib / "app1.0.0").exists()
     assert "app" not in json.loads(manifest_file.read_text())
     assert "not installed" in run("run", "-package", "app", "-script", "hello", ok=False).stderr
 

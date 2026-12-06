@@ -109,7 +109,8 @@ proc ::ttrek::changePackages {command args} {
             }
             build::runHook preInstall
         }
-        if {[installOrUpdate $options]} {snapshot::amend}
+        set confirmed [installOrUpdate $options]
+        if {$confirmed} {snapshot::amend}
         stateOp clearDirty
         if {$command eq "install"} {
             if {$wholeProject} {installation::project build $flags}
@@ -118,6 +119,7 @@ proc ::ttrek::changePackages {command args} {
         if {$built && !$keep} {
             foreach dir {shared-source download} {installation::cleanPath [file join [stateOp workdir] build $dir]}
         }
+        if {$confirmed} {installation::pruneEmptyDirs}
     }
     afterRead
 }

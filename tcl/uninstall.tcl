@@ -110,6 +110,7 @@ proc ::ttrek::uninstall {args} {
             foreach name $names {stateOp removePackage $name}
             stateOp save
             snapshot::amend
+            installation::pruneEmptyDirs
         }
         stateOp clearDirty
     }

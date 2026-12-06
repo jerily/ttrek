@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix="ttrek file scripts ' ") as temporary:
     presets = ["fixed", "", "two words", "café 世界", "'quoted'", "$(touch injected)", "-script"]
     extra = ["", "more words", "`touch injected`", "; touch injected", "*", "-u", "--"]
     spec = {"dependencies": {}, "scripts": {
-        "probe": {"file": "script files/probe.sh", "args": presets},
+        "probe": {"package": "<self>", "file": "script files/probe.sh", "args": presets},
         "inline": "printf inline", "no-args": {"file": "script files/probe.sh"}}}
     spec_path.write_text(json.dumps(spec))
     child = project / "nested"
@@ -54,13 +54,31 @@ with tempfile.TemporaryDirectory(prefix="ttrek file scripts ' ") as temporary:
     assert spec_path.read_bytes() == before and probe.read_text() == body
     assert not list((project / "ttrek-venv/tmp").glob("script-*.sh"))
 
+    # A literal package named self resolves independently of the project sentinel.
+    installed = project / "ttrek-venv/local/lib/self1.0.0"
+    installed.mkdir(parents=True)
+    (installed / "probe.sh").write_text("#!/bin/sh\nprintf package-self")
+    (installed / "probe.sh").chmod(0o755)
+    manifest = project / "ttrek-venv/ttrek-manifest.json"
+    manifest.write_text(json.dumps({"self": {"version": "1.0.0"}}))
+    spec["scripts"]["literal-self"] = {"package": "self", "file": "probe.sh"}
+    spec_path.write_text(json.dumps(spec))
+    assert run("run", "-script", "literal-self").stdout == "package-self"
+    del spec["scripts"]["literal-self"]
+    spec_path.write_text(json.dumps(spec))
+    manifest.write_text("{}")
+
     # Editing an unrelated script must retain references instead of inlining them.
     run("scripts", "add", "temporary", "exit 0")
     assert json.loads(spec_path.read_text())["scripts"]["probe"] == spec["scripts"]["probe"]
     run("scripts", "del", "temporary")
     assert json.loads(spec_path.read_text()) == spec
 
+    (project / "linked-dir").symlink_to(scripts_dir)
     for invalid in (42, {}, {"file": ""}, {"file": "missing.sh"},
+                    {"package": "<self>", "file": "linked-dir/probe.sh"},
+                    {"package": "absent", "file": "probe.sh"}, {"package": "", "file": "probe.sh"},
+                    {"package": "../escape", "file": "probe.sh"}, {"package": 1, "file": "probe.sh"},
                     {"file": "script files"}, {"file": str(probe)}, {"file": "../outside.sh"},
                     {"file": "script files/probe.sh", "args": "bad"},
                     {"file": "script files/probe.sh", "args": [1]},

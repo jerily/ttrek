@@ -1,3 +1,10 @@
+ttrek (2.1.0-1) unstable; urgency=medium
+
+  * Resolve script files from installed packages.
+  * Prune empty directories after package changes.
+
+ -- Neofytos Dimitriou <neo@jerily.cy>  Sun, 06 Dec 2026 00:00:00 -0500
+
 ttrek (2.0.0-1) unstable; urgency=medium
 
   * Package the Tcl 9.0 rewrite with its statically linked solver binding.

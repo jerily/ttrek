@@ -10,6 +10,9 @@ The file must be a regular executable, relative to the project root, without
 '..' components or a symbolic link. It runs at its original path so its
 shebang and script-relative paths keep working. args is an optional array of
 strings, passed before arguments supplied after --, without shell expansion.
+In file references, "package":"<self>" selects the declaring project root or
+installed package directory. "package":"NAME" selects an installed package
+using its exact manifest version under PROJECT_INSTALL_DIR/lib/NAMEVERSION.
 
 Pass script arguments after --. They are forwarded literally as $1, $2, ...;
 shell scripts should use "$@" to forward them to their program. For example:

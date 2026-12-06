@@ -12,6 +12,8 @@ Project scripts may be shell strings or {"file":"bin/task.sh","args":["preset"]}
 describe reads a referenced file relative to the project root. File args must
 be an array of strings and are passed before any arguments supplied after --.
 add stores an inline body; edits to other scripts preserve file references.
+File references accept "package":"<self>" for the declaring project or package,
+or "package":"NAME" to select an installed package's versioned lib directory.
 
 Run a package script with 'ttrek run -package PACKAGE -script NAME'.
 Reinstall older packages with 'ttrek install -force PACKAGE' to cache their
