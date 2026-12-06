@@ -278,30 +278,36 @@ with tempfile.TemporaryDirectory(prefix="ttrek-install-options-") as temporary:
         ordered_path = ordered / "ttrek.json"
         ordered_path.write_text(json.dumps(ordered_spec))
         run("install", "-y", cwd=ordered)
-        # Restore the chosen order after setup so the regression targets update.
-        ordered_path.write_text(json.dumps(ordered_spec))
+        assert ordered_path.read_bytes().endswith(b"}")
+        # Restore the chosen order and exercise both final-newline conventions.
+        ending = b"\n" if section == "dependencies" else b""
+        ordered_path.write_bytes(json.dumps(ordered_spec).encode() + ending)
 
-        def check_order():
-            saved = json.loads(ordered_path.read_text())
+        def check_spec(ending):
+            contents = ordered_path.read_bytes()
+            assert contents.endswith(b"}" + ending)
+            saved = json.loads(contents)
             assert saved == ordered_spec, saved
             for key in ("dependencies", "devDependencies"):
                 assert list(saved[key]) == list(ordered_spec[key]), saved
 
         run("update", "-y", "base@1.1.0", cwd=ordered)
         ordered_spec[section]["base"] = "1.1.0"
-        check_order()
+        check_spec(ending)
         run("update", "-y", cwd=ordered)
-        check_order()
+        check_spec(ending)
         # An already installed package can change its saved range without a build.
+        ending = b"\r\n"
+        ordered_path.write_bytes(ordered_path.read_bytes().rstrip() + ending)
         run("update", "-y", "middle@1.0.0", cwd=ordered)
         ordered_spec[section]["middle"] = "1.0.0"
-        check_order()
+        check_spec(ending)
 
         # New dependencies append without disturbing existing entries.
         options = ["-D"] if section == "devDependencies" else []
         run("install", "-y", *options, "unrelated@1.0.0", cwd=ordered)
         ordered_spec[section]["unrelated"] = "1.0.0"
-        check_order()
+        check_spec(b"")
 
     # Reach every reverse dependency even through chains longer than ten packages.
     deep = root / "deep"
