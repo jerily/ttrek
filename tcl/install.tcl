@@ -72,7 +72,6 @@ proc ::ttrek::build::refreshState {selected plan requested languages saveDev fla
     foreach name [lsort [dict keys $active]] {dict set roots $name [list string [dict get $active $name]]}
     documents::field delete lock dependencies
     put lock dependencies [list object $roots]
-    stateOp save
 }
 
 # Record the actual files copied. Older manifests can name files already gone
@@ -255,6 +254,7 @@ proc ::ttrek::installOrUpdate {options} {
     }
     build::refreshState $selected $plan [dict get $solution requested] $languages \
         [expr {[dict get $options saveDev] && [llength $targets]}] $flags
+    stateOp save [dict get $options command]
     foreach name [dict keys $backups] {file delete -force -- [file join $workdir tmp $name]}
     return 1
 }

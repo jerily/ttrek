@@ -18,7 +18,7 @@ proc ::ttrek::resource {name} {
     return [documents::readText [file join //zipfs:/app/ttrek $name]]
 }
 
-proc ::ttrek::documents::write {path node {atomic 0}} {
+proc ::ttrek::documents::write {path node {atomic 0} {ending {}}} {
     variable sequence
     set body [::ttrek::jsonio::serialize $node 1 1]
     if {$atomic} {
@@ -33,7 +33,7 @@ proc ::ttrek::documents::write {path node {atomic 0}} {
     try {
         try {
             fconfigure $channel -encoding utf-8 -translation lf
-            puts -nonewline $channel $body
+            puts -nonewline $channel $body$ending
         } finally {close $channel}
         if {$atomic} {
             if {[file exists $path]} {file attributes $temporary -permissions [file attributes $path -permissions]}
@@ -253,7 +253,11 @@ proc ::ttrek::stateOp {op args} {
         removePackage {documents::removePackage [lindex $args 0]}
         save - saveSpec - saveManifest {
             foreach doc [dict get {save {spec lock manifest} saveSpec spec saveManifest manifest} $op] {
-                documents::write $paths($doc) $roots($doc) [expr {$doc eq "manifest"}]
+                set ending {}
+                if {$doc eq "spec" && $args eq "update"} {
+                    regexp {\r?\n\Z} [documents::readText $paths(spec)] ending
+                }
+                documents::write $paths($doc) $roots($doc) [expr {$doc eq "manifest"}] $ending
             }
         }
         default {error "Unknown installation operation"}
