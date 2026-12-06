@@ -24,6 +24,7 @@ Review the full plan, especially when removing a shared dependency.
 Removal deletes the package files recorded in the installed manifest and removes
 the package entries from ttrek.json, ttrek-lock.json and the installed manifest.
 Direct dependencies are removed from dependencies or devDependencies as applicable.
+After removal, empty directories below the local installation prefix are pruned.
 
 Examples:
     ttrek uninstall twebserver

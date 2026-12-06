@@ -33,6 +33,8 @@ keep their sources and build files; failed operations keep the shared caches.
 -keep preserves all these files for the invocation, for example:
     ttrek update -keep -y
 No-op and cancelled operations do not clean caches.
+Every confirmed, successful update prunes empty directories below the local
+installation prefix, including directories left by older versions.
 
 Each update row shows the selected version and the version currently installed.
 A changed recipeChecksum schedules a rebuild at the same version. An installed

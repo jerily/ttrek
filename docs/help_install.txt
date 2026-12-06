@@ -54,8 +54,10 @@ The preInstall and postInstall project hooks run around the install operation.
 Successful packages have their private sources, patches and build directories
 removed; shared sources and downloads are removed once the operation succeeds.
 Logs and generated scripts remain. Failed packages keep their sources and build
-files; failed operations keep shared caches. -keep disables cleanup. No-op and
+files; failed operations keep shared caches. -keep disables build cleanup. No-op and
 cancelled operations leave caches. Root project sources and builds are preserved.
+Every confirmed, successful install prunes empty directories below the local
+installation prefix, even when all packages are already installed.
 
 Examples:
     ttrek install -y twebserver

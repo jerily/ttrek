@@ -15,6 +15,13 @@ proc ::ttrek::installation::cleanPath {path} {
     } ttrek-cleanup $path]} reason]} {puts stderr "warning: could not clean up $path: $reason"}
 }
 
+proc ::ttrek::installation::pruneEmptyDirs {} {
+    set prefix [file join [::ttrek::stateOp workdir] local]
+    if {[catch {::ttrek::nativeProcess run [list find $prefix -depth -mindepth 1 -type d -empty -delete]} reason]} {
+        puts stderr "warning: could not prune empty directories under $prefix: $reason"
+    }
+}
+
 proc ::ttrek::installation::files {root} {
     set prefix [expr {[string length $root] + 1}]
     set directories [list $root]

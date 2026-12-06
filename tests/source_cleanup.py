@@ -108,7 +108,18 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${SERVICE}.txt" DESTINATION share)
                 recipes(keep=True)
                 run(project, "install", "-y", "-keep", "second")
             recipes(keep=keep)
+            prefix = project / "ttrek-venv/local"
+            stale = prefix / "lib/old1.0"
+            (stale / ".old/bin").mkdir(parents=True)
+            outside = project / "unmanaged/empty"
+            outside.mkdir(parents=True)
+            (prefix / "linked").symlink_to(outside.parent)
+            (prefix / "present").mkdir()
+            (prefix / "present/.keep").touch()
             run(project, command, "-y", "-force", *(["-keep"] if keep else []), "first", "second")
+            assert not stale.exists()
+            assert (prefix / "linked").is_symlink() and outside.is_dir()
+            assert (prefix / "present/.keep").is_file()
             build = project / "ttrek-venv/build"
             for name in ("first", "second"):
                 private_files(build, name, keep)
@@ -119,15 +130,21 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${SERVICE}.txt" DESTINATION share)
                 shared = next((build / "shared-source").rglob(".complete")).parent / "source"
                 assert shared.stat().st_mode & 0o222 == 0
                 # A no-op or declined operation must not erase previously kept files.
-                run(project, command, "-y", "second")
+                stale.mkdir(parents=True)
                 run(project, command, "-force", "first", input="n\n")
+                assert stale.is_dir()
+                run(project, command, "-y", "second")
+                assert not stale.exists()
                 for name in ("first", "second"):
                     private_files(build, name, True)
                 assert shared.exists() and (build / "download/nested/sdk.tar.gz").exists()
 
         recipes(fail=True)
         project = init(f"{command}-failure")
+        stale = project / "ttrek-venv/local/old/empty"
+        stale.mkdir(parents=True)
         run(project, command, "-y", "second", ok=False)
+        assert stale.is_dir()
         build = project / "ttrek-venv/build"
         private_files(build, "first", False)
         private_files(build, "second", True)
@@ -168,5 +185,9 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${SERVICE}.txt" DESTINATION share)
         assert (build / "shared-source").exists() == (failure is not None)
         assert (build / "download").exists() == (failure is not None)
         outside.chmod(0o755)
+        if failure is None:
+            run(project, "uninstall", "-y", "-autoremove", "second")
+            prefix = project / "ttrek-venv/local"
+            assert prefix.is_dir() and not (prefix / "share").exists()
 
 print("Source cleanup passed: per-package cleanup, shared reuse, keep, no-op, failure and project preservation")

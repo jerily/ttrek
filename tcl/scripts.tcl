@@ -33,11 +33,47 @@ proc ::ttrek::scriptCLI::mode {options} {
     return local
 }
 
-proc ::ttrek::scriptCLI::validate {scripts} {
-    if {[lindex $scripts 0] ne "M"} {error "recipe scripts must be an object of named shell script strings"}
-    foreach {name body} [lindex $scripts 1] {
-        if {$name eq "" || [lindex $body 0] ne "S"} {error "recipe scripts must have nonempty names and string bodies"}
+proc ::ttrek::scriptCLI::fileReference {node} {
+    lassign $node type fields
+    if {$type ne "M" || ![dict exists $fields file] ||
+        [llength $fields] != 2 * (1 + [dict exists $fields args] + [dict exists $fields package])} {
+        error "scripts must have string bodies or a file reference with optional package and args"
     }
+    lassign [dict get $fields file] type relative
+    if {$type ne "S" || $relative eq "" || [string first \x00 $relative] >= 0 ||
+        [file pathtype $relative] ne "relative" || ".." in [file split $relative]} {
+        error "script file must be a nonempty relative path without '..'"
+    }
+    set package {}
+    if {[dict exists $fields package]} {
+        lassign [dict get $fields package] type package
+        if {$type ne "S" || ($package ne "<self>" && ![::ttrek::client::validComponent $package])} {
+            error "script package must be a package name or <self>"
+        }
+    }
+    lassign [dict getdef $fields args {L {}}] type items
+    if {$type ne "L"} {error "script args must be an array of strings"}
+    set defaults {}
+    foreach item $items {
+        if {[lindex $item 0] ne "S"} {error "script args must be an array of strings"}
+        lappend defaults [lindex $item 1]
+    }
+    return [list $relative $package $defaults]
+}
+
+proc ::ttrek::scriptCLI::validate {scripts} {
+    if {[lindex $scripts 0] ne "M"} {error "recipe scripts must be an object"}
+    foreach {name body} [lindex $scripts 1] {
+        if {$name eq ""} {error "recipe script names must not be empty"}
+        if {[lindex $body 0] eq "S"} continue
+        if {[lindex [fileReference $body] 1] eq ""} {error "cached file references require a package"}
+    }
+}
+
+proc ::ttrek::scriptCLI::installedEntry {package} {
+    set entry [lindex [::ttrek::jsonio::member [::ttrek::stateRead manifest raw] $package] 1]
+    if {[lindex $entry 0] ne "M"} {error "package \"$package\" is not installed in this environment"}
+    return $entry
 }
 
 proc ::ttrek::scriptCLI::definitions {package} {
@@ -45,8 +81,7 @@ proc ::ttrek::scriptCLI::definitions {package} {
         set scripts [lindex [::ttrek::jsonio::member [::ttrek::stateRead spec raw] scripts 1] 1]
         if {$scripts ne "" && [lindex $scripts 0] ne "M"} {error "scripts must be an object"}
     } else {
-        set entry [lindex [::ttrek::jsonio::member [::ttrek::stateRead manifest raw] $package] 1]
-        if {[lindex $entry 0] ne "M"} {error "package \"$package\" is not installed in this environment"}
+        set entry [installedEntry $package]
         set scripts [lindex [::ttrek::jsonio::member $entry scripts] 1]
         lassign [lindex [::ttrek::jsonio::member $entry version] 1] type version
         if {$scripts eq "" || $type ne "S" || $version eq ""} {
@@ -72,7 +107,7 @@ proc ::ttrek::scriptCLI::edit {scripts name args} {
     ::ttrek::stateOp saveSpec
 }
 
-# Resolve project file references before entering the installation environment.
+# Resolve file references before entering the installation environment.
 # Executing the original file preserves its shebang, $0 and sibling paths.
 proc ::ttrek::scriptCLI::readDefinition {package name} {
     set scripts [definitions $package]
@@ -80,25 +115,26 @@ proc ::ttrek::scriptCLI::readDefinition {package name} {
     if {$node eq ""} {return {}}
     lassign $node type fields
     if {$type eq "S"} {return [list $fields {} {}]}
-    if {$package ne "" || $type ne "M" || ![dict exists $fields file] ||
-        [llength $fields] != (2 + 2 * [dict exists $fields args])} {
-        error "project scripts must be strings or objects containing a nonempty file path and optional args"
+    lassign [fileReference $node] relative target defaults
+    if {$target eq "<self>"} {set target $package}
+    set root [::ttrek::stateOp projectHome]
+    if {$target ne ""} {
+        set entry [installedEntry $target]
+        lassign [lindex [::ttrek::jsonio::member $entry version] 1] type version
+        if {![::ttrek::client::validComponent $target] || $type ne "S" || ![::ttrek::client::validComponent $version]} {
+            error "invalid installed package name or version for script: $target"
+        }
+        set root [::ttrek::stateOp workdir]
+        set relative [file join local lib $target$version $relative]
     }
-    lassign [dict get $fields file] type relative
-    if {$type ne "S" || $relative eq ""} {
-        error "project scripts must be strings or objects containing a nonempty file path and optional args"
+    set path $root
+    foreach part [lrange [file split $relative] 0 end-1] {
+        set path [file join $path $part]
+        if {[catch {file type $path} type] || $type ne "directory"} {
+            error "script file requires an existing directory at $path"
+        }
     }
-    set defaults {}
-    lassign [dict getdef $fields args {L {}}] type args
-    if {$type ne "L"} {error "script args must be an array of strings"}
-    foreach arg $args {
-        if {[lindex $arg 0] ne "S"} {error "script args must be an array of strings"}
-        lappend defaults [lindex $arg 1]
-    }
-    if {[file pathtype $relative] ne "relative" || ".." in [file split $relative]} {
-        error "script file must be a relative path without '..'"
-    }
-    set path [file join [::ttrek::stateOp projectHome] $relative]
+    set path [file join $root $relative]
     if {[catch {file type $path} type] || $type ne "file"} {
         error "script file must be an existing regular file: $path"
     }
@@ -259,20 +295,12 @@ proc ::ttrek::scriptCLI::registryScripts {scripts directory} {
         if {$name eq ""} {error "recipe script names must not be empty"}
         lassign $node type fields
         if {$type eq "S"} {lappend result $name $node; continue}
-        if {$type ne "M"} {error "recipe scripts must have string bodies or a file reference with optional args"}
-        set file [dict getdef $fields file {}]
-        set hasArgs [dict exists $fields args]
-        if {[llength $fields] != 2 + 2 * $hasArgs || [lindex $file 0] ne "S"} {
-            error "recipe scripts must have string bodies or a file reference with optional args"
-        }
-        set args [dict getdef $fields args {L {}}]
-        if {[lindex $args 0] ne "L"} {error "recipe script args must be an array of strings"}
+        lassign [fileReference $node] filename package defaults
+        if {$package ne ""} {lappend result $name $node; continue}
         set presets {}
-        foreach item [lindex $args 1] {
-            if {[lindex $item 0] ne "S"} {error "recipe script args must be an array of strings"}
-            append presets " '" [string map [list ' {'"'"'}] [lindex $item 1]] "'"
+        foreach arg $defaults {
+            append presets " '" [string map [list ' {'"'"'}] $arg] "'"
         }
-        set filename [lindex $file 1]
         if {![::ttrek::client::validComponent $filename]} {error "Invalid recipe script filename"}
         set path [file join $directory $filename]
         if {[catch {file type $path} kind] || $kind ne "file"} {

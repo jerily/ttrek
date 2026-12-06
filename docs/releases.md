@@ -31,10 +31,10 @@ run the archive script with the tag you are packaging.
 
 ```sh
 git submodule update --init
-./bin/prepare-source.py v2.0.0
+./bin/prepare-source.py v2.1.0
 ```
 
-Attach `dist/ttrek-2.0.0.tar.gz` to the release. The script archives the public
+Attach `dist/ttrek-2.1.0.tar.gz` to the release. The script archives the public
 submodule commits recorded at that revision. On the Tcl branch the archive
 includes satdepsolver-cpp, satdepsolver-tcl, tarchive, tgit2, thashlib, tjson, trequests and their licenses. GitHub's
 automatic tag downloads omit submodule contents.

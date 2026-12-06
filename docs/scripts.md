@@ -32,6 +32,19 @@ For example, `ttrek run -script upload-prod -- 1.1.0` supplies the configured
 `preInstall` and `postInstall` hooks. `scripts describe` reads the referenced
 file, and editing other scripts preserves the reference in `ttrek.json`.
 
+The optional `package` field selects the base directory for `file`:
+
+| Script definition | Base directory |
+| --- | --- |
+| `{"package":"<self>","file":"bin/start.sh"}` in a project | The project directory containing `ttrek.json` |
+| The same definition in an installed recipe | `$PROJECT_INSTALL_DIR/lib/<package-name><installed-version>/` for the package declaring the script |
+| `{"package":"my-tool","file":"bin/check"}` in either | The versioned directory for the installed `my-tool` package in the selected environment |
+
+Use the literal `"<self>"` for the owner. The name `"self"` selects an installed
+package named `self`. The package must install the referenced executable at the
+specified path. Both `run` and `scripts describe` look up the exact installed
+version in the manifest, including after an update. `args` works in all three forms.
+
 ## Run installed package scripts
 
 Recipes can define a `scripts` object mapping names to shell script strings or
@@ -46,10 +59,11 @@ file references with optional preset arguments, for example:
 
 As with project scripts, `args` must be an array of strings; presets precede
 runtime arguments and are passed literally. The script's shebang is preserved.
-Referenced UTF-8 files must be regular files directly in the version's recipe
+Without a `package` field, referenced UTF-8 files must be regular files directly in the version's recipe
 directory; paths and symbolic links are rejected. Local and hosted registries
-resolve references to script bodies before installation, so installed scripts
-remain available offline. Keep example scripts in files beside `ttrek.json`.
+resolve these references to script bodies before installation. With a `package`
+field, registries preserve the reference and the installed file runs in place.
+Both forms work offline.
 Installation saves the exact version and scripts in
 `ttrek-venv/ttrek-manifest.json`, alongside the package's installed file list:
 

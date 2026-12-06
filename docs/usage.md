@@ -109,10 +109,15 @@ and build directory as it finishes. Shared source trees and downloads are kept
 until the whole operation succeeds, so packages can reuse them, then those
 caches are removed. Logs and generated install scripts remain. Failed packages
 retain their source and build files, and failed operations retain shared caches.
-Use `ttrek install -keep PACKAGE` or `ttrek update -keep` to disable cleanup for
+Use `ttrek install -keep PACKAGE` or `ttrek update -keep` to keep build artifacts for
 that invocation. No-op or cancelled commands do not clean caches. The root
 project's own sources and build directory, and standalone `gen-script` builds,
 are unaffected.
+
+After a confirmed, successful install, update, or uninstall, ttrek prunes empty
+directories below the environment's `local/` prefix, deepest first. This also
+cleans up directories left by previous versions when every package is up to date.
+Directories containing hidden files are retained, and symlinks are skipped.
 
 ### Lockfiles and installed state
 
