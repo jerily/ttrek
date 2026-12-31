@@ -19,17 +19,21 @@ file, with optional preset arguments:
 }
 ```
 
-Paths are relative to the directory containing `ttrek.json`, including when
-invoked from a project subdirectory. Files must be regular and executable;
-absolute paths, `..` components and symbolic links are rejected. The original
-file runs in place, preserving its shebang, `$0` and `BASH_SOURCE` location.
-The working directory remains the installation directory.
+ttrek resolves `file` relative to the directory containing `ttrek.json`, even
+when you run the script from a subdirectory. Files must be regular and
+executable. ttrek rejects absolute paths, `..` components and symbolic links.
+It executes the original file, preserving its shebang, `$0` and `BASH_SOURCE`.
+
+Commands and named scripts start in the directory where you invoked
+`ttrek run`. For example, if you run the script above from `tests/`, ttrek
+finds `bin/prepare-linux.sh` at the project root and starts it in `tests/`.
+Project `preInstall` and `postInstall` hooks also accept file references and
+start in the directory where you invoked `ttrek install`.
 
 `args` must be an array of strings. Preset arguments precede any arguments
 passed after `--`; both are passed literally without shell expansion.
 For example, `ttrek run -script upload-prod -- 1.1.0` supplies the configured
-`prod` argument followed by `1.1.0`. File references also work for project
-`preInstall` and `postInstall` hooks. `scripts describe` reads the referenced
+`prod` argument followed by `1.1.0`. `scripts describe` reads the referenced
 file, and editing other scripts preserves the reference in `ttrek.json`.
 
 The optional `package` field selects the base directory for `file`:
@@ -87,9 +91,10 @@ Package scripts support `ls` and `describe`; `add` and `del` edit project script
 only. Installing a recipe does not automatically execute its named scripts or
 copy them into the project spec.
 
-Scripts run in the installation directory using `$SHELL`, honoring an executable
-script's shebang. `PROJECT_HOME` names the project root and `PROJECT_INSTALL_DIR`
-names the installation prefix. `PATH` and `LD_LIBRARY_PATH` select that environment.
+Package scripts also keep the caller's working directory. ttrek launches named
+scripts using `$SHELL` and honors an executable script's shebang. Use
+`$PROJECT_HOME` for files at the project root and `$PROJECT_INSTALL_DIR` for
+installed files. `PATH` and `LD_LIBRARY_PATH` select that environment.
 Keep databases, uploads and other runtime data outside `ttrek-venv`.
 
 Named scripts accept positional arguments after `--`, for example

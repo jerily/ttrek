@@ -174,8 +174,7 @@ int ttrek_ActivateShell(Tcl_Interp *interp, ttrek_environment_t *state,
         : Tcl_ObjPrintf("exec %d<&-\n%s\n_ttrek_activate", fd, bash_script);
     Tcl_IncrRefCount(script);
 
-    /* Use the same environment as run, but retain the caller's directory.
-     * Apply it after the user's rc file so startup cannot erase activation. */
+    /* Apply run's environment after the user's rc file so startup cannot erase activation. */
     ttrek_EnvironmentStateSetVenv(state);
     const char *names[] = {"PATH", "LD_LIBRARY_PATH", "PROJECT_HOME", "PROJECT_INSTALL_DIR"};
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {

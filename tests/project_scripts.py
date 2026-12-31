@@ -38,19 +38,21 @@ with tempfile.TemporaryDirectory(prefix="ttrek file scripts ' ") as temporary:
     extra = ["", "more words", "`touch injected`", "; touch injected", "*", "-u", "--"]
     spec = {"dependencies": {}, "scripts": {
         "probe": {"package": "<self>", "file": "script files/probe.sh", "args": presets},
-        "inline": "printf inline", "no-args": {"file": "script files/probe.sh"}}}
+        "inline": "pwd", "no-args": {"file": "script files/probe.sh"}}}
     spec_path.write_text(json.dumps(spec))
     child = project / "nested"
     child.mkdir()
+    (child / "input.txt").write_text("from nested")
+    assert run("run", "cat", "input.txt", cwd=child).stdout == "from nested"
     before = spec_path.read_bytes()
     assert set(run("scripts", "ls").stdout.splitlines()) == set(spec["scripts"])
     assert run("scripts", "describe", "probe", cwd=child).stdout == body + "\n"
-    expected = [str(probe), str(probe), str(project / "ttrek-venv/local"), str(project)]
     assert run("run", "-script", "probe", "--", *extra, cwd=child).stdout.splitlines() == (
-        expected + [f"[{arg}]" for arg in presets + extra])
-    assert run("run", "-script", "no-args").stdout.splitlines() == expected
-    assert run("run", "-script", "inline").stdout == "inline"
-    assert not (project / "ttrek-venv/local/injected").exists()
+        [str(probe), str(probe), str(child), str(project)] + [f"[{arg}]" for arg in presets + extra])
+    assert run("run", "-script", "no-args").stdout.splitlines() == [
+        str(probe), str(probe), str(project), str(project)]
+    assert run("run", "-script", "inline", cwd=child).stdout == str(child) + "\n"
+    assert not (child / "injected").exists()
     assert spec_path.read_bytes() == before and probe.read_text() == body
     assert not list((project / "ttrek-venv/tmp").glob("script-*.sh"))
 
@@ -102,14 +104,14 @@ with tempfile.TemporaryDirectory(prefix="ttrek file scripts ' ") as temporary:
     assert "NUL" in run("run", "-script", "probe", ok=False).stderr
 
     hook = scripts_dir / "hook.sh"
-    hook.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$PROJECT_HOME/$1.marker"\n')
+    hook.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$1.marker"\n')
     hook.chmod(0o755)
     for name in ("preInstall", "postInstall"):
         spec["scripts"][name] = {"file": "script files/hook.sh", "args": [name, "two words"]}
     spec_path.write_text(json.dumps(spec))
-    run("install", "-y")
+    run("install", "-y", cwd=child)
     for name in ("preInstall", "postInstall"):
-        assert (project / f"{name}.marker").read_text() == name + "\ntwo words\n"
+        assert (child / f"{name}.marker").read_text() == name + "\ntwo words\n"
     assert hook.exists() and json.loads(spec_path.read_text())["scripts"] == spec["scripts"]
 
     # Failed inline hooks must clean up their temporary scripts. A failed pre-hook
