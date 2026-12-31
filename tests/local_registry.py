@@ -138,9 +138,9 @@ with tempfile.TemporaryDirectory(prefix="ttrek local registry ' ") as temporary:
     assert "return 42" in (project / "build/install/include/base.h").read_text()
 
     # Install and update use saved registry metadata and retain the setting.
-    run("install", "-y")
+    run("install", "-y", cwd=nested)
     assert not (project / "unexpected-package-hook").exists()
-    assert (project / "ttrek-venv/local/pre-hook").read_text() == "pre"
+    assert (nested / "pre-hook").read_text() == "pre"
     lock = json.loads(lock_file.read_text())
     assert lock["registry"] == relative_registry
     assert lock["packages"]["base"]["version"] == "1.0.0"
@@ -163,14 +163,14 @@ with tempfile.TemporaryDirectory(prefix="ttrek local registry ' ") as temporary:
             assert run("scripts", "-package", package, "describe", "hello").stdout == recipes[package]["scripts"]["hello"] + "\n"
             output = run("run", "-package", package, "-script", "hello", cwd=nested).stdout.splitlines()
             prefix = str(project / "ttrek-venv/local")
-            assert output == [package + "@1.0.0 café", str(project), prefix, prefix], output
+            assert output == [package + "@1.0.0 café", str(project), prefix, str(nested)], output
             arguments = ["", "two words", "café 世界", "one\ntwo", "'quoted'", '"double"',
                          "$(touch injected)", "`touch injected`", "; touch injected", "*",
                          "-u", "-g", "-script", "-package", "--", "-registry"]
-            forwarded = run("run", "-package", package, "-script", "hello", "--", *arguments).stdout
+            forwarded = run("run", "-package", package, "-script", "hello", "--", *arguments, cwd=nested).stdout
             assert forwarded == "\n".join(output + arguments) + "\n", repr(forwarded)
-            assert not (project / "ttrek-venv/local/injected").exists()
-            assert run("run", "-package", package, "-script", "hello", "--").stdout.splitlines() == output
+            assert not (nested / "injected").exists()
+            assert run("run", "-package", package, "-script", "hello", "--", cwd=nested).stdout.splitlines() == output
         runtime = ["runtime", "", "two words"]
         lib = project / "ttrek-venv/local/lib"
         for package in ("base", "app"):
@@ -185,7 +185,7 @@ with tempfile.TemporaryDirectory(prefix="ttrek local registry ' ") as temporary:
         assert run("run", "-package", "app", "-script", "empty-preset", "--", *runtime).stdout == "\n".join(runtime) + "\n"
         assert run("run", "-package", "app", "-script", "plain-preset", "--", "tail").stdout == "plain\ntail\n"
         assert run("scripts", "-package", "app", "describe", "preset").stdout.startswith("#!/bin/sh\n")
-        assert not (project / "ttrek-venv/local/preset-injected").exists()
+        assert not (project / "preset-injected").exists()
         assert run("run", "-script", "hello").stdout == "project-script"
         assert run("run", "-script", "HELLO").stdout == "project-script"
         assert run("run", "sh", "-c", "printf direct-command").stdout == "direct-command"
@@ -331,7 +331,7 @@ with tempfile.TemporaryDirectory(prefix="ttrek local registry ' ") as temporary:
     user_project = home / ".ttrek"
     user_prefix = str(user_project / "ttrek-venv/local")
     assert run("run", "-u", "-package", "app", "-script", "hello").stdout.splitlines() == [
-        "app@1.0.0 café", str(user_project), user_prefix, user_prefix]
+        "app@1.0.0 café", str(user_project), user_prefix, str(project)]
     assert "hello" in run("scripts", "-u", "-package", "app", "ls").stdout.splitlines()
     assert "not installed" in run("scripts", "-package", "app", "ls", ok=False).stderr
     spec["dependencies"] = {"..": "1.0.0"}

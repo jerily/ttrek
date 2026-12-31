@@ -49,7 +49,8 @@ Strategies:
 New or changed packages and their transitive reverse dependencies are installed
 in dependency order. Unchanged forward dependencies and unrelated packages are
 not rebuilt. With no package arguments, -force targets all direct dependencies.
-The preInstall and postInstall project hooks run around the install operation.
+The preInstall and postInstall project hooks run before and after installation
+in the directory where you invoked ttrek install.
 
 Successful packages have their private sources, patches and build directories
 removed; shared sources and downloads are removed once the operation succeeds.

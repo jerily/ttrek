@@ -24,7 +24,8 @@ Use 'ttrek scripts -package PACKAGE ls' to list available package scripts.
 Older installations without cached scripts need 'ttrek install -force PACKAGE'
 with a recipe containing scripts. Use the same -u or -g mode when reinstalling.
 
-Scripts run in the installation directory with its bin directory on PATH and
-its libraries on LD_LIBRARY_PATH. PROJECT_HOME is the project root and
-PROJECT_INSTALL_DIR is the absolute installation prefix. SHELL must be set.
+Commands and named scripts keep the directory where you invoked ttrek.
+PROJECT_HOME is the project root and PROJECT_INSTALL_DIR is the absolute
+installation prefix. ttrek puts the prefix's bin directory first on PATH
+and sets LD_LIBRARY_PATH to its lib directory. Named scripts require SHELL.
 Store runtime data outside ttrek-venv so package operations do not manage it.

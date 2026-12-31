@@ -20,8 +20,6 @@ static struct {
     Tcl_Obj *path;
     Tcl_Obj *project_home;
     Tcl_Obj *project_install_dir;
-    Tcl_DString cwd;
-    int cwd_initialized;
     int initialized;
 } env_state = {
     .initialized = 0
@@ -56,7 +54,6 @@ static void ttrek_EnvironmentStateInit(void) {
             Tcl_IncrRefCount(env_state.project_home);
         }
 
-        env_state.cwd_initialized = (Tcl_GetCwd(NULL, &env_state.cwd) != NULL);
         env_var = getenv("PROJECT_INSTALL_DIR");
         env_state.project_install_dir = env_var ? Tcl_NewStringObj(env_var, -1) : NULL;
         if (env_state.project_install_dir) { Tcl_IncrRefCount(env_state.project_install_dir); }
@@ -79,9 +76,6 @@ void ttrek_EnvironmentStateFree(void) {
         }
         if (env_state.project_install_dir != NULL) {
             Tcl_DecrRefCount(env_state.project_install_dir);
-        }
-        if (env_state.cwd_initialized) {
-            Tcl_DStringFree(&env_state.cwd);
         }
         env_state.initialized = 0;
     }
@@ -111,10 +105,6 @@ void ttrek_EnvironmentStateSetVenv(ttrek_environment_t *state_ptr) {
     DBG2(fprintf(stderr, "setenv: %s = [%s]", "PATH", Tcl_GetString(env_var)));
     setenv("PATH", Tcl_GetString(env_var), 1);
     Tcl_BounceRefCount(env_var);
-
-    DBG2(fprintf(stderr, "cd: [%s]", Tcl_GetString(state_ptr->project_install_dir_ptr)));
-    Tcl_Chdir(Tcl_GetString(state_ptr->project_install_dir_ptr));
-
 }
 
 void ttrek_EnvironmentStateRestore(void) {
@@ -148,14 +138,6 @@ void ttrek_EnvironmentStateRestore(void) {
     } else {
         setenv("PROJECT_INSTALL_DIR", Tcl_GetString(env_state.project_install_dir), 1);
     }
-
-    if (env_state.cwd_initialized) {
-        DBG2(fprintf(stderr, "cd: [%s]", Tcl_DStringValue(&env_state.cwd)));
-        Tcl_Chdir(Tcl_DStringValue(&env_state.cwd));
-    } else {
-        DBG2(fprintf(stderr, "cd: <there is no known directory>"));
-    }
-
 }
 
 int ttrek_WriteChars(Tcl_Interp *interp, Tcl_Obj *path_ptr, Tcl_Obj *contents_ptr, int permissions) {

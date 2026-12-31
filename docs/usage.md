@@ -28,6 +28,10 @@ ttrek run tclsh9.1
 At the Tcl prompt, try `package require tjson`. To install an existing project's
 declared packages, run `ttrek install -y` from its directory.
 
+`ttrek run` keeps your current directory. For example, from a project's
+`tests/` directory, `ttrek run tclsh9.1 all.tcl` runs `tests/all.tcl` with
+the project's installed packages.
+
 To work interactively with installed tools, run `ttrek activate`. This opens
 Bash or Zsh in your current directory with a `(ttrek)` prompt and the same `PATH`,
 `LD_LIBRARY_PATH`, `PROJECT_HOME` and `PROJECT_INSTALL_DIR` as `ttrek run`.
